@@ -66,36 +66,37 @@ function ambianceOf(phase: Phase, moon: number) {
 }
 
 /** Traduit la position du soleil en variables CSS pour les murs, les ombres et la fenêtre. */
-function applyLight(elevation: number, azimuth: number, night: boolean) {
-  const root = document.documentElement
+export function variablesLumiere(elevation: number, azimuth: number, night: boolean): Record<string, string> {
   const day = smooth(-4, 9, elevation)
   const high = clamp(elevation / 72)
   const warm = 1 - smooth(4, 40, elevation)
   const morning = azimuth < 180
   const side = morning ? -1 : 1
   const rgb = [255, lerp(247, 212, warm), lerp(236, 160, warm)].map(Math.round)
-
-  const set = (k: string, v: string) => root.style.setProperty(k, v)
-  set('--sun-day', day.toFixed(3))
-  set('--sun-warm', warm.toFixed(3))
-  set('--light-rgb', rgb.join(' '))
-  set('--light-alpha', (night ? 0 : 0.42 + 0.58 * day).toFixed(3))
-  set('--light-angle', `${(side * (6 + 30 * (1 - high))).toFixed(2)}deg`)
-  set('--light-x', `${(morning ? lerp(-8, 10, high) : lerp(32, 22, high)).toFixed(2)}%`)
-  set('--light-stretch', (1 + 0.85 * (1 - high)).toFixed(3))
-  set('--light-slat', `${lerp(30, 54, high).toFixed(1)}px`)
-  set('--sun-x', night ? '0' : (-side * lerp(1, 0.15, high)).toFixed(3))
-  if (night) {
-    set('--shadow-x', '0px')
-    set('--shadow-y', '22px')
-    set('--shadow-blur', '34px')
-    set('--shadow-alpha', '0.55')
-  } else {
-    set('--shadow-x', `${(-side * lerp(28, 4, high)).toFixed(1)}px`)
-    set('--shadow-y', `${lerp(6, 22, high).toFixed(1)}px`)
-    set('--shadow-blur', `${lerp(22, 36, high).toFixed(1)}px`)
-    set('--shadow-alpha', (0.12 + 0.16 * day).toFixed(3))
+  return {
+    '--sun-day': day.toFixed(3),
+    '--sun-warm': warm.toFixed(3),
+    '--light-rgb': rgb.join(' '),
+    '--light-alpha': (night ? 0 : 0.42 + 0.58 * day).toFixed(3),
+    '--light-angle': `${(side * (6 + 30 * (1 - high))).toFixed(2)}deg`,
+    '--light-x': `${(morning ? lerp(-8, 10, high) : lerp(32, 22, high)).toFixed(2)}%`,
+    '--light-stretch': (1 + 0.85 * (1 - high)).toFixed(3),
+    '--light-slat': `${lerp(30, 54, high).toFixed(1)}px`,
+    '--sun-x': night ? '0' : (-side * lerp(1, 0.15, high)).toFixed(3),
+    ...(night
+      ? { '--shadow-x': '0px', '--shadow-y': '22px', '--shadow-blur': '34px', '--shadow-alpha': '0.55' }
+      : {
+          '--shadow-x': `${(-side * lerp(28, 4, high)).toFixed(1)}px`,
+          '--shadow-y': `${lerp(6, 22, high).toFixed(1)}px`,
+          '--shadow-blur': `${lerp(22, 36, high).toFixed(1)}px`,
+          '--shadow-alpha': (0.12 + 0.16 * day).toFixed(3),
+        }),
   }
+}
+
+function applyLight(elevation: number, azimuth: number, night: boolean) {
+  const root = document.documentElement
+  for (const [k, v] of Object.entries(variablesLumiere(elevation, azimuth, night))) root.style.setProperty(k, v)
 }
 
 export function LightProvider({ children }: { children: ReactNode }) {

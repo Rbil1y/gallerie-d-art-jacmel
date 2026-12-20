@@ -2,6 +2,8 @@
    La maison aux persiennes : façade, porte-fenêtre, lames.
    Unité de menuiserie : --p, le pas d’une lame. Toute la porte en découle.
    Hauteur d’une baie : 42,5 p (dormant 1,2 · imposte 5,2 · traverse 1,3 · battant 34,4 · seuil 0,4).
+   --cadre-l : la largeur de l’écran qu’elle remplit à l’arrivée, quand la façade est plus large que lui (.doors--monde,
+   la façade posée sur la maison de la maquette, src/sections/Seuil.tsx). Sans elle, le cadre est la boîte elle-même.
    ============================================================ */
 
 .doors {
@@ -21,7 +23,7 @@
 
 .doors__stage {
   --door-h: 74cqh;
-  --door-w: min(88cqw, calc(var(--door-h) * 0.78));
+  --door-w: min(calc(var(--cadre-l, 100cqw) * 0.88), calc(var(--door-h) * 0.78));
   --door-top: 18cqh;
   --door-bottom: calc(var(--door-top) + var(--door-h));
   --door-l: calc(50% - var(--door-w) / 2);
@@ -67,15 +69,26 @@
   --interieur: radial-gradient(ellipse 72% 62% at 50% 46%, rgb(255 208 142 / 0.94), rgb(198 130 64 / 0.9) 58%, rgb(86 48 20 / 0.94));
 }
 
-.doors__scene {
+/* Deux plans : la baie centrale, en volume ; devant elle, le mur percé à sa place, une image plate. Ses battants s’ouvrent
+   vers la pièce : rien d’elle ne passe devant lui. Ils avancent du même pas. */
+.doors__scene,
+.doors__face {
   position: absolute;
   inset: 0;
-  transform-style: preserve-3d;
   transform: translateZ(calc(var(--open) * var(--persp) * 0.84));
   transition: transform var(--t-swing) cubic-bezier(0.62, 0.02, 0.34, 1) 90ms;
   will-change: transform;
 }
-:where(.doors__scene span) {
+.doors__scene {
+  transform-style: preserve-3d;
+}
+.doors__face {
+  /* Deux pixels presque transparents, sous l’enduit. Sans rien à peindre à côté du mur, Chrome tiendrait sa découpe
+     (clip-path) pour celle du calque entier, et la ferait par un masque grand comme l’écran, à chaque image ; ainsi, elle
+     est peinte une fois pour toutes avec lui. */
+  background: linear-gradient(rgb(0 0 0 / 0.004) 0 0) 0 0 / 2px 2px no-repeat;
+}
+:where(.doors__scene span, .doors__face span) {
   display: block;
 }
 
@@ -85,11 +98,14 @@
   inset: 0;
   background:
     var(--matiere),
-    radial-gradient(ellipse 85% 75% at calc(50% - var(--sun-x) * 34%) 6%, rgb(var(--light-rgb) / calc(var(--sun-day) * 0.3)), transparent 72%),
+    radial-gradient(ellipse calc(var(--cadre-l, 100%) * 0.85) 75% at calc(50% - var(--sun-x) * var(--cadre-l, 100%) * 0.34) 6%, rgb(var(--light-rgb) / calc(var(--sun-day) * 0.3)), transparent 72%),
     linear-gradient(180deg, rgb(24 16 8 / 0.42) 0, rgb(24 16 8 / 0.12) 3.4cqh, transparent 8cqh),
     var(--enduit) 0 0 / var(--tile-enduit),
     var(--mur);
   background-blend-mode: normal, normal, normal, normal, multiply;
+  /* percé pour la baie, un pixel plus étroit qu’elle : l’arête du mur tombe sur l’ébrasement, jamais sur son bord (deux
+     bords adoucis sur le même pixel laisseraient voir un filet de lumière) */
+  --trou: 1px;
   clip-path: polygon(
     evenodd,
     0 0,
@@ -97,11 +113,11 @@
     100% 100%,
     0 100%,
     0 0,
-    var(--door-l) var(--door-top),
-    var(--door-r) var(--door-top),
-    var(--door-r) var(--door-bottom),
-    var(--door-l) var(--door-bottom),
-    var(--door-l) var(--door-top)
+    calc(var(--door-l) + var(--trou)) calc(var(--door-top) + var(--trou)),
+    calc(var(--door-r) - var(--trou)) calc(var(--door-top) + var(--trou)),
+    calc(var(--door-r) - var(--trou)) calc(var(--door-bottom) - var(--trou)),
+    calc(var(--door-l) + var(--trou)) calc(var(--door-bottom) - var(--trou)),
+    calc(var(--door-l) + var(--trou)) calc(var(--door-top) + var(--trou))
   );
 }
 .doors__plinth {
@@ -281,7 +297,7 @@
 
 /* ---------- l’enseigne peinte ---------- */
 .doors__sign {
-  --board: min(94cqw, calc(var(--door-w) * 1.2));
+  --board: min(calc(var(--cadre-l, 100cqw) * 0.94), calc(var(--door-w) * 1.2));
   position: absolute;
   z-index: 4;
   top: 1.7cqh;
@@ -393,8 +409,10 @@
   transform: translateZ(calc(var(--depth) * -1));
 }
 
-/* ébrasement : l’épaisseur du mur */
+/* ébrasement : l’épaisseur du mur. Ses joues dépassent d’un souffle vers l’avant, sous l’arête du mur : rien de la pièce
+   ne paraît entre les deux quand la porte grandit. */
 .doors__reveal {
+  --joint: calc(var(--p) * 0.1);
   position: absolute;
   background:
     var(--matiere),
@@ -410,9 +428,9 @@
   top: 0;
   left: 0;
   right: 0;
-  height: var(--depth);
+  height: calc(var(--depth) + var(--joint));
   transform-origin: 50% 0;
-  transform: rotateX(-90deg);
+  transform: rotateX(-90deg) translateY(calc(var(--joint) * -1));
 }
 .doors__reveal--b {
   --r: 0.04;
@@ -420,9 +438,9 @@
   bottom: 0;
   left: 0;
   right: 0;
-  height: var(--depth);
+  height: calc(var(--depth) + var(--joint));
   transform-origin: 50% 100%;
-  transform: rotateX(90deg);
+  transform: rotateX(90deg) translateY(var(--joint));
 }
 .doors__reveal--l {
   --r: calc(0.34 + var(--sun-x) * 0.22);
@@ -430,9 +448,9 @@
   top: 0;
   bottom: 0;
   left: 0;
-  width: var(--depth);
+  width: calc(var(--depth) + var(--joint));
   transform-origin: 0 50%;
-  transform: rotateY(90deg);
+  transform: rotateY(90deg) translateX(calc(var(--joint) * -1));
 }
 .doors__reveal--r {
   --r: calc(0.34 - var(--sun-x) * 0.22);
@@ -440,9 +458,9 @@
   top: 0;
   bottom: 0;
   right: 0;
-  width: var(--depth);
+  width: calc(var(--depth) + var(--joint));
   transform-origin: 100% 50%;
-  transform: rotateY(-90deg);
+  transform: rotateY(-90deg) translateX(var(--joint));
 }
 /* baies voisines : le même ébrasement, peint */
 .doors__recess-flat {
@@ -851,8 +869,6 @@
 
 /* ---------- la baie centrale, en volume ---------- */
 /* couches préparées dès l’affichage, porte fermée : rien à redessiner quand elle s’anime */
-.doors__wall,
-.doors__palms,
 .doors__bay--live .doors__leaf,
 .doors__bay--live .doors__slat,
 .doors__bay--live .doors__slat::after,
@@ -870,6 +886,15 @@
 .doors__bay--live .doors__louvers,
 .doors__bay--live .doors__panel,
 .doors__bay--live .doors__slat {
+  transform-style: preserve-3d;
+}
+/* Une pièce plate dans un espace en volume reçoit de Chrome une surface à elle, refaite à chaque image : les faces des lames
+   en demandaient quatre-vingt-huit. Celles qui n’ont pas d’enfant se disent en volume, elles aussi : même dessin, sans surface. */
+.doors__bay--live .doors__reveal,
+.doors__bay--live .doors__rod,
+.doors__bay--live .doors__astragal,
+.doors__bay--live .doors__slat::before,
+.doors__bay--live .doors__slat::after {
   transform-style: preserve-3d;
 }
 .doors__bay--live .doors__leaf {
@@ -934,9 +959,16 @@
   position: absolute;
   inset: -6% -8%;
   overflow: hidden;
-  transform: translateZ(1px);
   opacity: calc(var(--sun-day) * 0.2 * max(0, 1 - var(--open) * 3));
   transition: opacity 0.5s ease;
+  will-change: opacity;
+}
+.doors--volume .doors__wall,
+.doors--volume .doors__palms {
+  will-change: transform;
+}
+.doors--volume .doors__palms {
+  transform: translateZ(1px);
 }
 .doors__palms-sway {
   width: 100%;
@@ -956,76 +988,52 @@
 
 /* sur un écran étroit, la porte seule */
 @container (max-aspect-ratio: 1 / 1) {
-  .doors__bay--flat,
-  .doors__lantern,
-  .doors__plaque {
+  .doors:not(.doors--monde) :is(.doors__bay--flat, .doors__lantern, .doors__plaque) {
     display: none;
   }
 }
+.doors--etroite :is(.doors__bay--flat, .doors__lantern, .doors__plaque) {
+  display: none;
+}
 
-/* ---------- l’arrivée ---------- */
-.intro {
-  position: fixed;
-  inset: 0;
-  z-index: 150;
-  cursor: pointer;
-  background: #dac8a2;
-  transition: background-color 0s linear 0.5s;
+/* ---------- la façade posée dans la maquette (.doors--monde) ----------
+   Plus large que l’écran, elle garde la composition de l’écran autour de sa porte. Le défilement la pilote image par
+   image (src/sections/Seuil.tsx) : aucune transition. Les palmes et la vignette restent à la mesure de l’écran. */
+.doors--monde *,
+.doors--monde *::before,
+.doors--monde *::after {
+  transition: none !important;
 }
-[data-theme='nuit'] .intro {
-  background: #171c3a;
+/* ce que l’ouverture fait varier en opacité : des calques à part, jamais refaits en chemin */
+.doors--monde .doors__bay--live :is(.doors__interior, .doors__cast, .doors__shade) {
+  will-change: transform, opacity;
 }
-.intro.intro--ready {
-  background: transparent;
+/* mouvement réduit, petit appareil : les battants ne pivotent pas, ils s’effacent d’un bloc. Un groupe aplati d’avance :
+   sinon la porte changerait un peu d’aspect au premier pas du fondu. */
+.doors--calme .doors__bay--live .doors__leaves {
+  isolation: isolate;
+  will-change: opacity;
 }
-.intro .doors {
-  opacity: 0;
-  transition: opacity 0.5s ease;
+.doors--calme .doors__bay--live .doors__hinge {
+  will-change: opacity;
 }
-.intro--ready .doors {
-  opacity: 1;
-}
-/* la béquille et les lames n’existent que sur la baie centrale : le reste de la façade n’est pas recalculé */
-.intro--unlatch .doors__bay--live {
-  --latch: 1;
-}
-.intro--louvers .doors__bay--live,
-.intro--opening .doors__bay--live {
-  --latch: 1;
-  --louver: 1;
-}
-.intro.intro--opening .doors {
-  --open: 1;
-  opacity: 0;
-  transition: opacity 0.6s ease calc(var(--t-swing) * 0.7);
-}
-.intro--opening,
-.intro--fading {
-  pointer-events: none;
-}
-.intro--fading {
-  opacity: 0;
-  transition: opacity 0.28s ease;
-}
-.intro--quick .doors {
-  --t-latch: 110ms;
-  --t-louver: 280ms;
-  --t-swing: 850ms;
-}
-.intro__skip {
-  position: absolute;
-  z-index: 6;
-  right: var(--gutter);
-  bottom: calc(18px + env(safe-area-inset-bottom));
-  min-height: 44px;
-  padding: 0 18px;
-  border-radius: 2px;
-  color: var(--paint);
-  font-weight: 600;
-  background: rgb(20 14 8 / 0.62);
-  transition: opacity 0.3s;
-}
-.intro--opening .intro__skip,
-.intro--fading .intro__skip {
+/* l’ombre des palmes ne vient qu’à l’arrivée (son opacité est écrite par le seuil), quand ses bords sont hors de l’écran */
+.doors--monde .doors__palms {
+  inset: auto;
+  top: -6cqh;
+  left: calc(50% - var(--cadre-l) * 0.58);
+  width: calc(var(--cadre-l) * 1.16);
+  height: 112cqh;
   opacity: 0;
 }
+.doors--monde .doors__vignette {
+  /* un cinquième plus grande que l’écran, au même dessin : elle vient quand la façade arrive, un peu plus petite que lui,
+     et ses bords traceraient un cadre dans l’image */
+  inset: -10cqh auto auto calc(50% - var(--cadre-l) * 0.6);
+  width: calc(var(--cadre-l) * 1.2);
+  height: 120cqh;
+  background: radial-gradient(ellipse 61.667% 66.667% at 50% 53.333%, transparent 56%, rgb(14 9 4 / 0.36));
+  opacity: 0;
+}
+/* l’ouverture y est écrite pièce par pièce (lames, tringles, battants, poussée) en transformations directes : la porte
+   fermée garde les règles ci-dessus, avec --louver, --latch et --open à 0 */

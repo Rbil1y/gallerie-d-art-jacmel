@@ -136,6 +136,9 @@
 .walk {
   --k: min(calc((min(100vw, var(--maxw)) - 2 * var(--gutter)) / 330), calc(62svh / 125));
   position: relative;
+  /* la lampe et les halos des tableaux se mêlent à ce mur, et à lui seul : sans quoi Chrome peindrait toute la page à part,
+     puis la recopierait, à chaque image, même loin d’ici */
+  isolation: isolate;
   overflow-x: clip;
   background: linear-gradient(180deg, var(--wall-terre) 0%, var(--wall) 50%, var(--wall-mer) 100%);
 }

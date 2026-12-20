@@ -1,7 +1,6 @@
 // La fermeture : en arrivant au bout, les battants se referment et l’enseigne dit à quand.
 // Puis le colophon : crédits, licences, et qui a fait quoi.
 import { useEffect, useRef, useState } from 'react'
-import { useScroll, useMotionValueEvent } from 'motion/react'
 import { Doors } from '../components/Doors'
 import { Daylight } from '../components/Daylight'
 import { Logo } from '../components/Header'
@@ -25,7 +24,6 @@ export function Fermeture() {
   const [proche, setProche] = useState(false)
   const { open } = useLight()
   const { scrollTo } = useScrollApi()
-  const { scrollYProgress } = useScroll({ target: track, offset: ['start start', 'end end'] })
 
   const apply = (p: number) => {
     const el = doors.current
@@ -38,9 +36,6 @@ export function Fermeture() {
     baie?.style.setProperty('--louver', louver.toFixed(4))
     baie?.style.setProperty('--latch', (1 - smooth(0.94, 1, p)).toFixed(4))
   }
-  useMotionValueEvent(scrollYProgress, 'change', v => {
-    if (!reducedMotion()) apply(v)
-  })
   useEffect(() => {
     const el = track.current
     if (!el) return
@@ -48,12 +43,47 @@ export function Fermeture() {
     io.observe(el)
     return () => io.disconnect()
   }, [])
+  // L'avancée dans la piste, du haut de la piste en haut de l'écran (0) à son bas en bas de l'écran (1). Sa place dans la page
+  // n'est relevée que quand la page change de taille : la relever à chaque défilement ferait tout remesurer au navigateur au
+  // milieu de l'image, sur tout le site, jusque dans la descente du seuil.
   useEffect(() => {
-    if (!proche) return
+    const el = track.current
+    if (!proche || !el) return
     if (reducedMotion()) {
       doors.current?.style.setProperty('--open', '0')
       doors.current?.style.setProperty('--louver', '0')
-    } else apply(scrollYProgress.get())
+      return
+    }
+    let haut = 0
+    let course = 1
+    let derniere = -1
+    let demande = 0
+    const mesurer = () => {
+      haut = el.getBoundingClientRect().top + window.scrollY
+      course = Math.max(1, el.offsetHeight - window.innerHeight)
+    }
+    const suivre = () => {
+      const p = Math.min(1, Math.max(0, (window.scrollY - haut) / course))
+      if (p === derniere) return
+      derniere = p
+      // écrit dans l'image, après le défilement doux : rien à recalculer avant lui
+      cancelAnimationFrame(demande)
+      demande = requestAnimationFrame(() => apply(p))
+    }
+    mesurer()
+    apply((derniere = Math.min(1, Math.max(0, (window.scrollY - haut) / course))))
+    const ro = new ResizeObserver(() => {
+      mesurer()
+      suivre()
+    })
+    ro.observe(document.body)
+    ro.observe(el)
+    window.addEventListener('scroll', suivre, { passive: true })
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('scroll', suivre)
+      cancelAnimationFrame(demande)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [proche])
 
@@ -68,7 +98,7 @@ export function Fermeture() {
             <Daylight />
             <p className="fermeture__line">Merci d’être passé.</p>
           </div>
-          {proche && <Doors ref={doors} className="fermeture__doors" sign={{ main, script, small: 'Gallerie d’art · Rue Barranquilla' }} />}
+          {proche && <Doors ref={doors} volume className="fermeture__doors" sign={{ main, script, small: 'Gallerie d’art · Rue Barranquilla' }} />}
           <p className="sr-only">
             {main} — {script}.
           </p>

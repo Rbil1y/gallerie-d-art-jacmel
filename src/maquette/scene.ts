@@ -1,7 +1,12 @@
 // La maquette 3D du centre-ville de Jacmel, construite en direct d’après les données cuites
 // (scripts/maquette/construire.mjs) : chaque maison à sa vraie place, avec sa vraie forme.
+// La galerie y a sa vraie façade : de loin, son double peint (maquette/facade.ts) ; de près, la façade du DOM
+// (components/Doors) que la caméra vient poser exactement dessus, jusqu’à ce qu’elle remplisse l’écran.
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { ETAGE, REZ, disposition, type Disposition } from '../lib/facade'
+import { lireDonnees, lireTexture, type NomTexture } from './actifs'
+import { peindreFacade, type Lumiere, type Textes } from './facade'
 
 type P2 = [number, number]
 /** tp : toit-terrasse imposé ; mc : couleur des murs ; tc : couleur de la tôle ; fo : forme particulière (scripts/maquette/corrections.json) */
@@ -170,15 +175,44 @@ const TEINTES_BOIS = ['#f4eee0', '#2e8c86', '#f4eee0', '#e9c98e', '#f4eee0', '#3
 const HAUT_ETAGE = 3.75
 const BAIE = 3.2
 
+/** Où se trouve la façade du DOM à l’écran, pour l’image qui vient d’être rendue. */
+export type EtatFacade = {
+  /** la transformation CSS qui pose l’élément (largeur × hauteur px, origine en haut à gauche) sur la maison */
+  css: string
+  /** hauteur du rez-de-chaussée à l’écran, rapportée à celle de l’écran : 1 à l’arrivée */
+  echelle: number
+  /** l’élément couvre tout l’écran */
+  couvre: boolean
+  /** la caméra est arrivée et ne bouge plus : la façade peut être calée au pixel */
+  posee: boolean
+  /** décalage horizontal de l’élément une fois posé (px) */
+  tx: number
+}
+
+export type FacadeMaquette = { disposition: Disposition; textes: Textes; lumiere: Lumiere }
+
 export type Maquette = {
-  regler: (r: { souris?: [number, number]; pas?: number }) => void
+  /** pas : l’approche, de 0 (la maquette sur son socle) à 1 (devant la porte) ; devant : la façade du DOM est là, opaque,
+   *  inutile de peindre ce qu’elle recouvre ; cachee : elle couvre tout, la caméra avance encore mais il n’y a rien à
+   *  peindre ; repos : et la caméra est arrivée, plus rien à faire ; depart : le pas d’où la caméra part pour rejoindre
+   *  `pas` sans à-coup (elle prend le relais de l’affiche) */
+  regler: (r: { souris?: [number, number]; pas?: number; devant?: boolean; cachee?: boolean; repos?: boolean; depart?: number }) => void
   soleil: (elevation: number, azimut: number, chaud: number, nuit: boolean) => void
   dimensionner: () => void
   pointGalerie: () => { x: number; y: number }
+  /** combien de fois la ville paraît plus grande qu’au repos, à la dernière image (pendant la descente) */
+  grossissement: () => number
+  /** le pas où elle paraît `g` fois plus grande */
+  pasPour: (g: number) => number
+  /** la façade du DOM, largeur × hauteur px, posée sur la maison telle que la voit la dernière image ; `pas` : telle que
+   *  la verrait la caméra à cet autre pas de l’approche */
+  facade: (largeur: number, hauteur: number, pas?: number) => EtatFacade | null
+  /** repeint le double de la façade (nouvelle disposition, nouveaux textes, autre lumière) */
+  peindreFacade: (f: FacadeMaquette) => Promise<void>
   /** une image tout de suite ; `allegee` : celle du défilement rapide, pour la contrôler */
   rendre: (allegee?: boolean) => void
   /** ce qu’a mesuré le banc d’essai au démarrage */
-  mesure: () => { ms: number; allegement: number }
+  mesure: () => { ms: number; allegement: number; echantillons: number }
   detruire: () => void
 }
 
@@ -188,18 +222,19 @@ export type OptionsMaquette = {
   dprMax?: number
   /** mesure l’appareil et renonce s’il est trop lent */
   exigeant?: boolean
-  /** appelé après chaque image, pour suivre le point rouge */
-  apresImage?: () => void
+  /** appelé à chaque image, la caméra placée et avant de peindre : le point rouge et la façade la suivent */
+  cameraPlacee?: () => void
   /** false : jamais d’image allégée pendant le défilement (les affiches, l’atelier) */
   allegement?: boolean
+  /** la façade de la galerie, telle que le DOM la dessinera (sinon : une disposition d’écran 16:10) */
+  facade?: () => FacadeMaquette
 }
 
 export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsMaquette): Promise<Maquette> {
   /** jalons de la construction, lisibles dans l’onglet Performance du navigateur */
   const jalon = (nom: string) => performance.mark(`maquette:${nom}`)
   jalon('début')
-  const base = `${import.meta.env.BASE_URL}maquette/`
-  const D: Donnees = await (await fetch(`${base}donnees.json`)).json()
+  const D: Donnees = await lireDonnees()
   const { B, GR, relief } = D
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance' })
@@ -213,11 +248,8 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
   /** Rend la main au navigateur : la construction ne doit jamais figer la page. */
   const souffle = () => new Promise<void>(r => setTimeout(r, 0))
 
-  // décodage hors du fil principal
-  const chargeur = new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'flipY', premultiplyAlpha: 'none' })
-  const tex = async (nom: string, srgb = false, rep = false) => {
-    const bitmap = await chargeur.loadAsync(`${base}${nom}.webp`)
-    const t = new THREE.Texture(bitmap as unknown as HTMLImageElement)
+  const tex = async (nom: NomTexture, srgb = false, rep = false) => {
+    const t = new THREE.Texture((await lireTexture(nom)) as unknown as HTMLImageElement)
     t.flipY = false
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace
     t.anisotropy = anis
@@ -263,18 +295,19 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
   // Chaque matériau rend sa couleur déjà « développée » (courbe filmique) : elle tient alors sur 8 bits, quatre fois moins
   // lourde à déplacer pour un GPU intégré. Il écrit aussi sa netteté (1 = au point), que lira la profondeur de champ.
   const uNet = { value: new THREE.Vector2(100, 0.01) } // distance de mise au point, 1 / étendue de la zone nette
-  const film = <T extends THREE.Material>(m: T, net = true): T => {
+  // `courbe` false : la couleur sort telle quelle (la façade peinte doit garder exactement les teintes du DOM)
+  const film = <T extends THREE.Material>(m: T, net = true, courbe = true): T => {
     m.onBeforeCompile = sh => {
       sh.uniforms.uNet = uNet
       sh.fragmentShader = sh.fragmentShader
         .replace('void main() {', 'layout(location = 1) out highp vec4 gNet;\nuniform vec2 uNet;\nvoid main() {')
         .replace(
           '#include <tonemapping_fragment>',
-          `{ vec3 x = gl_FragColor.rgb; gl_FragColor.rgb = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+          `${courbe ? '{ vec3 x = gl_FragColor.rgb; gl_FragColor.rgb = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }' : ''}
           gNet = vec4(1.0 - smoothstep(0.0, 1.0, abs(1.0 / gl_FragCoord.w - uNet.x) * uNet.y), 0.0, 0.0, ${net ? '1.0' : '0.0'});`,
         )
     }
-    m.customProgramCacheKey = () => (net ? 'film' : 'film-fond')
+    m.customProgramCacheKey = () => (net ? (courbe ? 'film' : 'film-plat') : 'film-fond')
     return m
   }
   const matFacade = film(new THREE.MeshLambertMaterial({ map: facC, normalMap: facN, normalScale: new THREE.Vector2(1.1, 1.1), vertexColors: true, emissive: 0xffffff, emissiveMap: facE, emissiveIntensity: 0 }))
@@ -311,15 +344,44 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
   // la porte de la galerie : le milieu de sa plus longue façade sur rue, et le sens de la rue
   const porte = (() => {
     const m = D.maisons.find(q => q.g)
-    let mieux = { x: D.galerie[0], z: D.galerie[1], nx: 0, nz: 1, l: 0 }
+    let mieux = { x: D.galerie[0], z: D.galerie[1], nx: 0, nz: 1, l: 0, i: -1 }
     if (m)
       m.p.forEach((a, i) => {
         const b = m.p[(i + 1) % m.p.length]
         const l = Math.hypot(b[0] - a[0], b[1] - a[1])
-        if (m.f[i] && l > mieux.l) mieux = { x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, nx: (b[1] - a[1]) / l, nz: -(b[0] - a[0]) / l, l }
+        if (m.f[i] && l > mieux.l) mieux = { x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, nx: (b[1] - a[1]) / l, nz: -(b[0] - a[0]) / l, l, i }
       })
     return mieux
   })()
+  // Le repère de la façade : U vers la droite pour qui la regarde depuis la rue, le sol juste devant la porte.
+  const U = new THREE.Vector3(porte.nz, 0, -porte.nx)
+  const ySol = hauteur(porte.x + porte.nx * 3, porte.z + porte.nz * 3)
+  /** largeur de la façade, d’un angle à l’autre */
+  const LARGEUR = porte.l || 18
+  const ENTERRE = 0.6
+  // À l’arrivée, l’œil est là où l’attend la perspective de la porte du DOM (persiennes.css : --persp = 1,9 × 0,74 du cadre) :
+  // le rez-de-chaussée remplit l’écran, et les deux 3D se confondent.
+  const D_FIN = REZ * 1.9 * 0.74
+  const FOV_FIN = (2 * Math.atan(REZ / 2 / D_FIN) * 180) / Math.PI
+  /** dans l’axe de la porte, ce qui est plus près que ça de la façade, et dans le champ de l’arrivée, est écarté */
+  const dansLaRue = (x: number, z: number, marge = 0) => {
+    const le = (x - porte.x) * porte.nx + (z - porte.z) * porte.nz
+    const lat = (x - porte.x) * U.x + (z - porte.z) * U.z
+    return le > -1 - marge && le < 30 && Math.abs(lat) < LARGEUR / 2 + 1.5 + marge + Math.max(0, le) * 0.62
+  }
+  // Rien entre la rue et la porte : les passants, les voitures, les arbres et les poteaux de ce bout de rue s’écartent.
+  const gens = D.gens.filter(([x, z]) => !dansLaRue(x, z))
+  const vehicules = D.vehicules.filter(([x, z]) => !dansLaRue(x, z, 2.5))
+  const arbres = D.arbres.filter(([x, z, s]) => !dansLaRue(x, z, s * 1.3))
+  const palmiers = D.palmiers.filter(([x, z, , s]) => !dansLaRue(x, z, 6 * s))
+  const poteaux = D.poteaux.flatMap(ligne => {
+    const morceaux: P2[][] = [[]]
+    for (const q of ligne) {
+      if (dansLaRue(q[0], q[1], 2)) morceaux.push([])
+      else morceaux[morceaux.length - 1].push(q)
+    }
+    return morceaux.filter(m => m.length > 0)
+  })
   const azPorte = (() => {
     let a = Math.atan2(porte.nx, porte.nz)
     while (a - repos.az > Math.PI) a -= Math.PI * 2
@@ -332,12 +394,14 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
   const ordre = [...D.maisons].sort((a, b) => b.c[0] * Math.sin(azTri) + b.c[1] * Math.cos(azTri) - (a.c[0] * Math.sin(azTri) + a.c[1] * Math.cos(azTri)))
 
   // ---------- les maisons ----------
-  let mesure = { ms: 0, allegement: 1 }
+  let mesure = { ms: 0, allegement: 1, echantillons: 4 }
   let tranche = 0
   for (const m of ordre) {
     if (m.t === 1) continue
     if (++tranche % 24 === 0) await souffle()
-    const y0 = hauteur(m.c[0], m.c[1]) + 0.02
+    // la galerie : un haut rez-de-chaussée (sa façade, peinte puis réelle), un étage, posée au niveau de la rue devant sa porte
+    const estGalerie = !!m.g
+    const y0 = estGalerie ? ySol : hauteur(m.c[0], m.c[1]) + 0.02
     const n = m.p.length
     const couleur = Math.floor(m.r * 8) % 8
     const r2 = hache(m.id % 7919, 3)
@@ -345,11 +409,12 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
     const parpaing = !m.n && !baraque && r2 < 0.22 && m.t === 0
     const institution = m.t === 3 || m.t === 2
     const H = HAUT_ETAGE * (m.t === 2 ? 1.25 : 1)
-    const hMurs = H * m.e
+    const hMurs = estGalerie ? REZ + ETAGE : H * m.e
     const R = rectangle(m.p)
     const rectangulaire = m.s / (4 * R.hl * R.hw) > 0.8 && R.hl < 44
     const pente = rectangulaire && !m.tp && (m.n || m.t > 1 || r2 > 0.4) // quatre maisons ordinaires sur dix en toit-terrasse
-    const teinteMur = m.mc ? lin(m.mc) : BLANC
+    // la galerie : le même enduit ocre que sa façade (#eedcb6 sur un atlas déjà crème)
+    const teinteMur = estGalerie ? lin('#f6e3bd') : m.mc ? lin(m.mc) : BLANC
     const hPar = pente ? 0 : 0.55
 
     for (let i = 0; i < n; i++) {
@@ -362,9 +427,11 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
       const normale: V = [nx, 0, nz]
       const nb = Math.max(1, Math.round(L / BAIE))
       const rue = m.f[i] === 1
+      // la façade de la galerie a son propre maillage, plus bas
+      if (estGalerie && i === porte.i) continue
       for (let k = 0; k < m.e; k++) {
-        const yb = y0 + k * H - (k === 0 ? 0.6 : 0)
-        const yt = y0 + (k + 1) * H
+        const yb = estGalerie ? (k === 0 ? y0 - ENTERRE : y0 + REZ) : y0 + k * H - (k === 0 ? 0.6 : 0)
+        const yt = estGalerie ? (k === 0 ? y0 + REZ : y0 + REZ + ETAGE) : y0 + (k + 1) * H
         for (let j = 0; j < nb; j++) {
           const t0 = j / nb
           const t1 = (j + 1) / nb
@@ -374,8 +441,9 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
           let t: [number, number, number, number]
           if (m.fo === 'pierre') {
             t = k === 0 ? tuile(1, 7) : tuile(7, 3)
-          } else if (m.g) {
-            t = k === 0 ? (j === Math.floor(nb / 2) && rue ? tuile(6, 7) : tuile(7, rue ? 1 : 4)) : rue ? tuile(7, 7) : tuile(7, 3)
+          } else if (estGalerie) {
+            // les autres murs : de hautes portes-fenêtres à persiennes vertes côté rue, l’enduit nu ailleurs
+            t = rue ? tuile(7, 7) : tuile(7, 4)
           } else if (m.t === 2) {
             t = k === 0 ? tuile(1, 7) : tuile(7, 3)
           } else if (baraque) {
@@ -402,8 +470,8 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
         const col = m.mc ? fois(teinteMur, 0.9) : fois(lin('#c9c2b4'), 0.95)
         pleins.quad([A[0], y1, A[1]], [Bq[0], y1, Bq[1]], [Bq[0], y1 + hPar, Bq[1]], [A[0], y1 + hPar, A[1]], normale, [0, 0, 1, 1], col)
       }
-      // galeries à balcon : la signature de Jacmel
-      if (rue && m.n && L >= 5 && m.t === 0 && !baraque && (m.e >= 2 || r2 > 0.55)) {
+      // galeries à balcon : la signature de Jacmel (pas devant la galerie : rien entre la rue et sa façade)
+      if (!estGalerie && rue && m.n && L >= 5 && m.t === 0 && !baraque && (m.e >= 2 || r2 > 0.55)) {
         const d = 1.5
         const ang = Math.atan2(Bq[1] - A[1], Bq[0] - A[0])
         const mx = (A[0] + Bq[0]) / 2
@@ -812,8 +880,8 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
     }
   }
 
-  // ---------- la galerie : un point de repère discret sur son toit ----------
-  const yGal = hauteur(D.galerie[0], D.galerie[1]) + HAUT_ETAGE * 2 + 5
+  // ---------- la galerie : un point de repère discret au-dessus de son toit ----------
+  const yGal = ySol + REZ + ETAGE + 6
 
   const groupe = new THREE.Group()
   scene.add(groupe)
@@ -832,6 +900,79 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
   ajouter(facades, matFacade, RANG.mur)
   ajouter(pleins, matPlein, RANG.detail)
   ajouter(fers, matFer, RANG.detail).customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaMap: fer, alphaTest: 0.5 })
+
+  // ---------- la façade de la galerie, peinte ----------
+  // Un canevas sans éclairage ni courbe : il porte déjà la lumière du DOM. La nuit et l’heure dorée s’y posent comme
+  // sur les matières de persiennes.css (--matiere) ; les lampes de la nuit sont peintes à part et s’ajoutent.
+  const uFac = { tLum: { value: null as THREE.Texture | null }, uJour: { value: 1 }, uChaud: { value: 0.3 } }
+  let texFac: THREE.CanvasTexture | null = null
+  let texLum: THREE.CanvasTexture | null = null
+  const matFacadeGalerie = new THREE.MeshBasicMaterial()
+  matFacadeGalerie.onBeforeCompile = sh => {
+    sh.uniforms.uNet = uNet
+    Object.assign(sh.uniforms, uFac)
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        'void main() {',
+        `layout(location = 1) out highp vec4 gNet;
+        uniform vec2 uNet; uniform sampler2D tLum; uniform float uJour, uChaud;
+        vec3 versSrgb(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c)); }
+        vec3 versLin(vec3 c){ return mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(.04045, c)); }
+        void main() {`,
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        { vec3 s = versSrgb(diffuseColor.rgb);
+          s = mix(s, vec3(1., .588, .275), uChaud * uJour * .16);
+          s = mix(s, vec3(.035, .059, .173), (1. - uJour) * .74);
+          diffuseColor.rgb = versLin(s) + texture2D(tLum, vMapUv).rgb * (1. - uJour); }`,
+      )
+      .replace('#include <tonemapping_fragment>', 'gNet = vec4(1.0 - smoothstep(0.0, 1.0, abs(1.0 / gl_FragCoord.w - uNet.x) * uNet.y), 0.0, 0.0, 1.0);')
+  }
+  matFacadeGalerie.customProgramCacheKey = () => 'facade-galerie'
+  const largeurTex = Math.min(renderer.capabilities.maxTextureSize, (window.devicePixelRatio || 1) > 1.3 ? 3072 : 2048)
+  const enTexture = (c: HTMLCanvasElement) => {
+    const t = new THREE.CanvasTexture(c)
+    t.colorSpace = THREE.SRGBColorSpace
+    t.anisotropy = anis
+    t.generateMipmaps = true
+    t.minFilter = THREE.LinearMipmapLinearFilter
+    return t
+  }
+  async function peindreLaFacade(fa: FacadeMaquette) {
+    const { albedo, lumiere } = await peindreFacade(fa.disposition, LARGEUR, ENTERRE, fa.textes, fa.lumiere, largeurTex / LARGEUR)
+    const ancienne = [texFac, texLum]
+    texFac = enTexture(albedo)
+    texLum = enTexture(lumiere)
+    matFacadeGalerie.map = texFac
+    uFac.tLum.value = texLum
+    uFac.uJour.value = fa.lumiere.jour
+    uFac.uChaud.value = fa.lumiere.chaud
+    for (const t of ancienne) t?.dispose()
+  }
+  await peindreLaFacade(
+    options.facade?.() ?? {
+      disposition: disposition(1440, 900),
+      textes: { main: 'Gallerie d’art', script: 'de Jacmel', small: 'Rue Barranquilla', rue: 'Rue Barranquilla' },
+      lumiere: { jour: 1, chaud: 0.3, sunX: 0.6, rgb: [255, 240, 214], ombreX: 16, ombreY: 12 },
+    },
+  )
+  {
+    const gauche = new THREE.Vector3(porte.x, 0, porte.z).addScaledVector(U, -LARGEUR / 2)
+    const droite = new THREE.Vector3(porte.x, 0, porte.z).addScaledVector(U, LARGEUR / 2)
+    const yb = ySol - ENTERRE
+    const yh = ySol + REZ + ETAGE
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute([gauche.x, yb, gauche.z, droite.x, yb, droite.z, droite.x, yh, droite.z, gauche.x, yh, gauche.z], 3))
+    g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 2, 3].flatMap(() => [porte.nx, 0, porte.nz]), 3))
+    g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2))
+    g.setIndex([0, 1, 2, 0, 2, 3])
+    const me = new THREE.Mesh(g, matFacadeGalerie)
+    me.renderOrder = RANG.mur
+    me.castShadow = true
+    groupe.add(me)
+  }
 
   jalon('marché et wharf')
   // ---------- le sol et le socle ----------
@@ -919,7 +1060,7 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
     }
     const fil: number[] = []
     const bois = lin('#5e4a36')
-    for (const ligne of D.poteaux) {
+    for (const ligne of poteaux) {
       ligne.forEach(([x, z], i) => {
         const y = hauteur(x, z)
         pleins.boite(x, y + 4.4, z, 0.2, 8.8, 0.2, 0, bois, fois(bois, 0.7))
@@ -942,12 +1083,12 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
     gf.setAttribute('position', new THREE.Float32BufferAttribute(fil, 3))
     groupe.add(new THREE.LineSegments(gf, film(new THREE.LineBasicMaterial({ color: 0x14130f, transparent: true, opacity: 0.44 }))))
 
-    const corps = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.24, 1.0, 2, 8), film(new THREE.MeshLambertMaterial()), D.gens.length)
-    const tetes = new THREE.InstancedMesh(new THREE.SphereGeometry(0.17, 10, 8), film(new THREE.MeshLambertMaterial({ color: '#3a271b' })), D.gens.length)
+    const corps = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.24, 1.0, 2, 8), film(new THREE.MeshLambertMaterial()), gens.length)
+    const tetes = new THREE.InstancedMesh(new THREE.SphereGeometry(0.17, 10, 8), film(new THREE.MeshLambertMaterial({ color: '#3a271b' })), gens.length)
     corps.castShadow = true
     const hab = ['#d83a34', '#f2c230', '#1f8a70', '#2b67b7', '#f4efe2', '#c32f83', '#2a2b33', '#e07a2f', '#f8f6ef'].map(h => new THREE.Color(h))
     const M = new THREE.Matrix4()
-    D.gens.forEach(([x, z, c], i) => {
+    gens.forEach(([x, z, c], i) => {
       const y = hauteur(x, z)
       M.makeTranslation(x, y + 0.86, z)
       corps.setMatrixAt(i, M)
@@ -989,17 +1130,17 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
     }
     const geo = lot.geometrie()
     const mat = film(new THREE.MeshLambertMaterial({ map: feuilles, alphaTest: 0.45, vertexColors: true, side: THREE.DoubleSide }))
-    const inst = new THREE.InstancedMesh(geo, mat, D.arbres.length * 2)
+    const inst = new THREE.InstancedMesh(geo, mat, arbres.length * 2)
     inst.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: feuilles, alphaTest: 0.45 })
     inst.castShadow = true
     inst.receiveShadow = true
-    const troncs = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.32, 1, 7), film(new THREE.MeshLambertMaterial({ color: '#57412d' })), D.arbres.length)
+    const troncs = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.32, 1, 7), film(new THREE.MeshLambertMaterial({ color: '#57412d' })), arbres.length)
     troncs.castShadow = true
     const M = new THREE.Matrix4()
     const Q = new THREE.Quaternion()
     const E = new THREE.Euler()
     let k = 0
-    D.arbres.forEach(([x, z, s, c], i) => {
+    arbres.forEach(([x, z, s, c], i) => {
       const y = hauteur(x, z)
       const haut = 1.25 * s
       M.compose(new THREE.Vector3(x, y + haut / 2, z), Q.identity(), new THREE.Vector3(1, haut, 1))
@@ -1063,7 +1204,7 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
         }
       }
     }
-    const nbp = D.palmiers.length
+    const nbp = palmiers.length
     const mP = film(new THREE.MeshLambertMaterial({ map: palme, alphaTest: 0.4, vertexColors: true, side: THREE.DoubleSide, color: '#4e7a3a' }))
     const iF = new THREE.InstancedMesh(fr.geometrie(), mP, nbp)
     iF.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: palme, alphaTest: 0.4 })
@@ -1074,7 +1215,7 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
     const M = new THREE.Matrix4()
     const E = new THREE.Euler()
     const Q = new THREE.Quaternion()
-    D.palmiers.forEach(([x, z, a, s], i) => {
+    palmiers.forEach(([x, z, a, s], i) => {
       E.set(0, a, 0)
       M.compose(new THREE.Vector3(x, hauteur(x, z), z), Q.setFromEuler(E), new THREE.Vector3(s, s, s))
       iF.setMatrixAt(i, M)
@@ -1124,10 +1265,10 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
     v.boite(0.9, 2.42, 0, 4.2, 0.14, 2.3, 0, fois(BLANC, 1.1))
     v.boite(-1.75, 1.45, 0, 0.8, 0.5, 1.92, 0, lin('#27313a'))
     for (const q of [-1.9, 1.7]) for (const s of [-1, 1]) v.boite(q, 0.42, s * 1.02, 0.86, 0.84, 0.3, 0, noir)
-    const vi = new THREE.InstancedMesh(v.geometrie(), film(new THREE.MeshLambertMaterial({ vertexColors: true })), D.vehicules.length)
+    const vi = new THREE.InstancedMesh(v.geometrie(), film(new THREE.MeshLambertMaterial({ vertexColors: true })), vehicules.length)
     vi.castShadow = true
     const tap = ['#d83a34', '#f2c230', '#1f8a70', '#2b67b7', '#f07f2e', '#c32f83', '#f4efe2'].map(h => new THREE.Color(h))
-    D.vehicules.forEach(([x, z, a, c], i) => {
+    vehicules.forEach(([x, z, a, c], i) => {
       E.set(0, -a, 0)
       M.compose(new THREE.Vector3(x, hauteur(x, z) + 0.02, z), Q.setFromEuler(E), new THREE.Vector3(1, 1, 1))
       vi.setMatrixAt(i, M)
@@ -1161,7 +1302,12 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
   const est = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a))
   const nord = new THREE.Vector3(-Math.sin(a), 0, -Math.cos(a))
 
+  let dernierSoleil = ''
   function soleil(elevation: number, azimut: number, chaud: number, nuit: boolean) {
+    // rien à refaire s’il n’a pas bougé : la carte d’ombre coûte une image entière
+    const s = `${elevation}|${azimut}|${chaud}|${nuit}`
+    if (s === dernierSoleil) return
+    dernierSoleil = s
     const el = (Math.max(14, Math.min(58, nuit ? 52 : elevation)) * Math.PI) / 180
     const az = ((nuit ? 150 : azimut) * Math.PI) / 180
     const dir = new THREE.Vector3().addScaledVector(est, Math.sin(az) * Math.cos(el)).addScaledVector(nord, Math.cos(az) * Math.cos(el)).add(new THREE.Vector3(0, Math.sin(el), 0))
@@ -1181,14 +1327,29 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
   }
 
   // ---------- caméra ----------
-  const camera = new THREE.PerspectiveCamera(24, 1, 20, 8000)
-  const etat = { sx: 0, sy: 0, csx: 0, csy: 0, pas: 0, cpas: 0 }
+  // De la maquette sur son socle (longue focale) à la rue, face à la porte. On descend dans la ville en tournant vers la
+  // galerie ; on passe au-dessus de la maison d’en face, le regard toujours assez plongeant pour voir le pied de la
+  // façade par-dessus son toit ; puis on se pose au milieu de la rue, à hauteur d’homme, l’œil et la focale exactement
+  // ceux de la porte du DOM. Le pas d’approche se lit en distance (logarithme) : la ville défile à vitesse égale.
+  const FOV0 = 24
+  const camera = new THREE.PerspectiveCamera(FOV0, 1, 20, 8000)
+  const etat = { sx: 0, sy: 0, csx: 0, csy: 0, pas: 0, cpas: 0, devant: false, cachee: false, repos: false }
   const cible = new THREE.Vector3()
   const galerie = new THREE.Vector3(D.galerie[0], yGal, D.galerie[1])
-  const visGalerie = new THREE.Vector3(D.galerie[0], hauteur(D.galerie[0], D.galerie[1]) + 2.5, D.galerie[1])
-  const visPorte = new THREE.Vector3(porte.x, hauteur(porte.x, porte.z) + 2.4, porte.z)
+  const centreFacade = new THREE.Vector3(porte.x, ySol + REZ / 2, porte.z)
+  /** fin de la descente : la façade tient environ un tiers de l’écran */
+  const D1 = 36
+  const EL1 = 0.36
+  /** la part du pas donnée à la descente ; le reste à l’arrivée dans la rue */
+  const COUPURE = 0.55
+  /** quand la 3D prend le relais de l’affiche en cours de route, le temps de rejoindre le défilement */
+  const RELAIS_MS = 1200
+  let relais: { de: number; t0: number } | null = null
+  /** la descente démarre doucement ; elle garde sa vitesse à la coupure, où l’arrivée la reprend */
+  const descente = (u: number) => u * u * (2 - u)
   // Tailles lues une fois par redimensionnement : les demander à chaque image obligerait le navigateur à tout remesurer.
   const vue = { l: 1, h: 1, dpr: 1, echelle: 1 }
+  const distance = { d: 1, d0: 1 }
   let aRendre = true
   let raf = 0
   let vivant = true
@@ -1199,22 +1360,113 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
 
   function placerCamera() {
     camera.aspect = vue.l / vue.h
-    // à l’écran, le socle occupe `echelle` de la hauteur du canevas
-    const tan = Math.tan((camera.fov * Math.PI) / 360)
-    const dist0 = (B * 0.86) / (vue.echelle * tan)
-    const p = etat.cpas
-    const e_ = lisse(p / 0.76) // la descente dans les rues
-    const e2 = lisse((p - 0.68) / 0.32) // puis la poussée vers la porte
-    const d = dist0 * Math.pow(0.085, e_) * Math.pow(0.26, e2)
-    const souris = 1 - e_ * 0.72
-    const az = repos.az + (azPorte - repos.az) * lisse(p / 0.9) + etat.csx * 0.11 * souris
-    const el = repos.el + etat.csy * 0.055 * souris - e_ * 0.33 - e2 * 0.07
-    cible.set(0, -12, 14).lerp(visGalerie, e_).lerp(visPorte, e2)
+    // au repos, à l’écran, le socle occupe `echelle` de la hauteur du canevas
+    const dist0 = (B * 0.86) / (vue.echelle * Math.tan((FOV0 * Math.PI) / 360))
+    const a = Math.min(1, Math.max(0, etat.cpas))
+    const ln0 = Math.log(dist0)
+    const ln1 = Math.log(D1)
+    const ln2 = Math.log(D_FIN)
+    // la descente démarre doucement ; l’arrivée ralentit jusqu’à se poser ; les deux vitesses se raccordent
+    let ln: number
+    if (a < COUPURE) ln = ln0 + (ln1 - ln0) * descente(a / COUPURE)
+    else {
+      const v = (a - COUPURE) / (1 - COUPURE)
+      ln = ln1 + (ln2 - ln1) * (1 - (1 - v) * (1 - v))
+    }
+    const d = Math.exp(ln)
+    const uD = Math.min(1, Math.max(0, (ln0 - ln) / (ln0 - ln1)))
+    const vD = Math.min(1, Math.max(0, (ln1 - ln) / (ln1 - ln2)))
+    // la souris fait pencher la maquette ; plus du tout une fois dans la rue
+    const souris = (1 - 0.72 * lisse(uD)) * (1 - lisse(vD))
+    const az = repos.az + (azPorte - repos.az) * lisse(uD) + etat.csx * 0.11 * souris
+    const el = (vD > 0 ? EL1 * (1 - Math.pow(vD, 3.2)) : repos.el + (EL1 - repos.el) * lisse(uD)) + etat.csy * 0.055 * souris
+    camera.fov = FOV0 + (FOV_FIN - FOV0) * lisse(vD)
+    cible.set(0, -12, 14).lerp(centreFacade, lisse(uD))
     camera.position.set(cible.x + Math.sin(az) * Math.cos(el) * d, cible.y + Math.sin(el) * d, cible.z + Math.cos(az) * Math.cos(el) * d)
-    camera.near = Math.max(4, d * 0.2)
+    camera.near = Math.max(vD > 0 ? 2.5 : 4, d * 0.2)
     camera.far = d + B * 4
     camera.lookAt(cible)
     camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    distance.d = d
+    distance.d0 = dist0
+  }
+
+  // ---------- ce que la façade du DOM recouvre ----------
+  // Opaque, elle cache la plus grande part de l’image pendant l’arrivée. Un rectangle un peu plus petit qu’elle, écrit en
+  // premier, tout contre l’œil et dans la seule profondeur, épargne au GPU ce qui est derrière : un tiers de son temps.
+  const masque = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 1),
+    new THREE.ShaderMaterial({
+      vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = -0.9999 * gl_Position.w; }',
+      // les deux sorties de la cible sont déclarées, aucune n’est écrite (colorWrite)
+      fragmentShader: 'layout(location = 1) out highp vec4 gNet; void main() { gl_FragColor = vec4(0.0); gNet = vec4(0.0); }',
+      depthFunc: THREE.AlwaysDepth,
+      colorWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+      blending: THREE.NoBlending,
+    }),
+  )
+  masque.renderOrder = -1000
+  masque.frustumCulled = false
+  masque.matrixAutoUpdate = false
+  masque.visible = false
+  scene.add(masque)
+  /** la marge gardée peinte sous le bord de la façade, en pixels : le flou de la scène y puise encore */
+  const MARGE = 30
+  function placerMasque(lpx: number, hpx: number, echelle: number) {
+    const k = REZ / hpx
+    const marge = MARGE / echelle
+    const l = (lpx - 2 * marge) * k
+    const h = (hpx - 2 * marge) * k
+    masque.matrix.makeBasis(new THREE.Vector3().copy(U).multiplyScalar(l), new THREE.Vector3(0, h, 0), new THREE.Vector3().crossVectors(U, new THREE.Vector3(0, 1, 0)))
+    masque.matrix.setPosition(centreFacade)
+    masque.matrixWorldNeedsUpdate = true
+  }
+
+  // ---------- la façade du DOM, posée sur la maison ----------
+  // L’élément (largeur × hauteur px, son rez-de-chaussée haut de REZ mètres, centré sur la porte) est envoyé à l’écran
+  // par une homographie : ce que la caméra fait du plan de la façade, en une matrice CSS.
+  const PV = new THREE.Matrix4()
+  function etatFacade(lpx: number, hpx: number): EtatFacade | null {
+    const k = REZ / hpx
+    const O = new THREE.Vector3(porte.x, ySol + REZ, porte.z).addScaledVector(U, (-lpx * k) / 2)
+    PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    const e = PV.elements
+    // une colonne de PV × [U k | −k ŷ | O] : x, y et w du découpage
+    const col = (x: number, y: number, z: number, w: number) => [
+      e[0] * x + e[4] * y + e[8] * z + e[12] * w,
+      e[1] * x + e[5] * y + e[9] * z + e[13] * w,
+      e[3] * x + e[7] * y + e[11] * z + e[15] * w,
+    ]
+    const L = vue.l
+    const Hh = vue.h
+    const ecr = (c: number[]) => [(L / 2) * (c[0] + c[2]), (Hh / 2) * (c[2] - c[1]), c[2]]
+    const [a0, b0, w0] = ecr(col(U.x * k, U.y * k, U.z * k, 0))
+    const [a1, b1, w1] = ecr(col(0, -k, 0, 0))
+    const [a2, b2, w2] = ecr(col(O.x, O.y, O.z, 1))
+    const w = (x: number, y: number) => w0 * x + w1 * y + w2
+    if (Math.min(w(0, 0), w(lpx, 0), w(lpx, hpx), w(0, hpx)) < 0.05) return null
+    const pt = (x: number, y: number) => [(a0 * x + a1 * y + a2) / w(x, y), (b0 * x + b1 * y + b2) / w(x, y)]
+    const f = (v: number) => +(v / w2).toPrecision(9)
+    const css = `matrix3d(${f(a0)},${f(b0)},0,${f(w0)},${f(a1)},${f(b1)},0,${f(w1)},0,0,1,0,${f(a2)},${f(b2)},0,1)`
+    const h0 = pt(lpx / 2, 0)
+    const h1 = pt(lpx / 2, hpx)
+    const echelle = Math.hypot(h1[0] - h0[0], h1[1] - h0[1]) / Hh
+    // l’écran entier est-il dans le quadrilatère ? (à un pixel et demi près)
+    const q = [pt(0, 0), pt(lpx, 0), pt(lpx, hpx), pt(0, hpx)]
+    const dedans = (x: number, y: number) => {
+      for (let i = 0; i < 4; i++) {
+        const [x1, y1] = q[i]
+        const [x2, y2] = q[(i + 1) % 4]
+        if ((x2 - x1) * (y - y1) - (y2 - y1) * (x - x1) < -1.5 * Math.hypot(x2 - x1, y2 - y1)) return false
+      }
+      return true
+    }
+    const couvre = dedans(0, 0) && dedans(L, 0) && dedans(L, Hh) && dedans(0, Hh)
+    placerMasque(lpx, hpx, echelle)
+    return { css, echelle, couvre, posee: etat.pas >= 1 && etat.cpas >= 1, tx: (L - lpx) / 2 }
   }
 
   // ---------- le rendu : profondeur de champ de macro, sortie filmique ----------
@@ -1222,8 +1474,9 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
   // et deux demi-images pour le flou. La profondeur n'est jamais « résolue » : ce chemin coûte plusieurs millisecondes
   // par image sur un GPU intégré.
   type Jeu = { k: number; scene: THREE.WebGLRenderTarget; a: THREE.WebGLRenderTarget; b: THREE.WebGLRenderTarget }
-  const jeu = (k: number): Jeu => {
-    const sc = new THREE.WebGLRenderTarget(4, 4, { count: 2, samples: 4, depthBuffer: true, resolveDepthBuffer: false, type: THREE.UnsignedByteType, format: THREE.RGBAFormat })
+  /** `k` : la définition, rapportée à celle de l’écran ; `echantillons` : l’anticrénelage */
+  const jeu = (k: number, echantillons = 4): Jeu => {
+    const sc = new THREE.WebGLRenderTarget(4, 4, { count: 2, samples: echantillons, depthBuffer: true, resolveDepthBuffer: false, type: THREE.UnsignedByteType, format: THREE.RGBAFormat })
     sc.textures[0].colorSpace = THREE.SRGBColorSpace
     sc.textures[1].format = THREE.RedFormat
     const demi = () => {
@@ -1240,7 +1493,7 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
   }
   /** L'image à pleine définition : toujours celle qu'on voit à l'arrêt. */
   const jeuNet = jeu(1)
-  /** Sur un appareil qui ne tiendrait pas 60 images par seconde, une image un peu plus petite pendant que le défilement va vite. */
+  /** Sur un appareil qui ne tiendrait pas 60 images par seconde, une image plus légère pendant que le défilement va vite. */
   let jeuVif: Jeu | null = null
   let dernier = jeuNet
 
@@ -1292,10 +1545,13 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
     j.b.setSize(l >> 1, h >> 1)
   }
   function dimensionner() {
-    vue.l = canvas.clientWidth || 1
-    vue.h = canvas.clientHeight || 1
-    vue.echelle = options.echelle()
-    vue.dpr = Math.min(window.devicePixelRatio || 1, options.dprMax ?? (vue.l * vue.h > 1.1e6 ? 1.25 : 2))
+    const l = canvas.clientWidth || 1
+    const h = canvas.clientHeight || 1
+    const echelle = options.echelle()
+    const dpr = Math.min(window.devicePixelRatio || 1, options.dprMax ?? (l * h > 1.1e6 ? 1.25 : 2))
+    // rien n’a changé (la barre d’adresse d’un téléphone qui se replie) : on ne refait pas les images
+    if (l === vue.l && h === vue.h && echelle === vue.echelle && dpr === vue.dpr) return
+    Object.assign(vue, { l, h, echelle, dpr })
     renderer.setPixelRatio(vue.dpr)
     renderer.setSize(vue.l, vue.h, false)
     tailler(jeuNet)
@@ -1308,7 +1564,7 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
   function zone(j: Jeu): [number, number, number, number] {
     const W = j.scene.width
     const Hc = j.scene.height
-    if (etat.cpas > 0.3) return [0, 0, W, Hc]
+    if (distance.d < distance.d0 * 0.5) return [0, 0, W, Hc]
     let x0 = 1
     let x1 = -1
     let y0 = 1
@@ -1335,6 +1591,7 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
     const partiel = zw < j.scene.width || zh < j.scene.height
     const dist = camera.position.distanceTo(cible)
     uNet.value.set(dist, 1 / Math.max(16, dist * (0.58 - 0.3 * etat.cpas))) // profondeur nette étroite : c’est elle qui dit « miniature »
+    masque.visible = etat.devant
     // ni ciseau ni effacement partiel sur la cible anticrénelée : ils font quitter au GPU ses chemins rapides
     renderer.setRenderTarget(j.scene)
     renderer.clear()
@@ -1382,28 +1639,56 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
     dernier = j
   }
 
-  function boucle() {
+  /** le pas de l’approche où la maquette est grossie g fois : où la distance est divisée par g */
+  function pasPour(g: number) {
+    const but = Math.log(Math.max(1, g)) / Math.log(distance.d0 / D1)
+    let lo = 0
+    let hi = 1
+    for (let i = 0; i < 24; i++) {
+      const m = (lo + hi) / 2
+      if (descente(m) < but) lo = m
+      else hi = m
+    }
+    return lo * COUPURE
+  }
+
+  let tPrec = 0
+  function boucle(t: number) {
     if (!vivant) return
     raf = requestAnimationFrame(boucle)
-    const k = 0.085
+    // lissages en temps réel, pas en images : une image lente ne laisse pas la caméra en arrière
+    const dt = Math.min(0.25, tPrec ? (t - tPrec) / 1000 : 1 / 60)
+    tPrec = t
+    const k = 1 - Math.exp(-dt / 0.19)
     etat.csx += (etat.sx - etat.csx) * k
     etat.csy += (etat.sy - etat.csy) * k
-    etat.cpas += (etat.pas - etat.cpas) * 0.18
+    const avant = etat.cpas
+    if (relais) {
+      relais.t0 ||= t
+      const u = (t - relais.t0) / RELAIS_MS
+      etat.cpas = relais.de + (etat.pas - relais.de) * lisse(u)
+      if (u >= 1) relais = null
+    } else etat.cpas += (etat.pas - etat.cpas) * (1 - Math.exp(-dt / 0.084))
+    // presque arrivé : on arrive, pour que la dernière image soit exactement celle de la porte
+    if (Math.abs(etat.pas - etat.cpas) < 0.0004) etat.cpas = etat.pas
     const elan = Math.abs(etat.pas - etat.cpas)
+    // la façade du DOM couvre tout l’écran : rien à peindre derrière elle
+    if (etat.repos) return
     // on s'arrête sur une image nette : après une image allégée, il en faut toujours une dernière à pleine définition
-    if (Math.abs(etat.sx - etat.csx) + Math.abs(etat.sy - etat.csy) + elan > 0.0004 || dernier !== jeuNet) aRendre = true
+    if (Math.abs(etat.sx - etat.csx) + Math.abs(etat.sy - etat.csy) + elan > 0.0004 || avant !== etat.cpas || (dernier !== jeuNet && !etat.cachee)) aRendre = true
     if (!aRendre) return
     aRendre = false
     placerCamera()
-    peindre(jeuVif && elan > 0.004 ? jeuVif : jeuNet)
-    options.apresImage?.()
+    // la façade se pose d’abord : c’est elle qui dit si l’on verrait quelque chose de cette image
+    options.cameraPlacee?.()
+    if (!etat.cachee && !etat.repos) peindre(jeuVif && elan > 0.004 ? jeuVif : jeuNet)
   }
 
   soleil(38, 120, 0.2, false)
   dimensionner()
   placerCamera()
   jalon('scène prête')
-  for (const t of [solC, solN, solR, solE, facC, facN, facE, toleC, toleN, cotes, fer, beton, feuilles, palme]) {
+  for (const t of [solC, solN, solR, solE, facC, facN, facE, toleC, toleN, cotes, fer, beton, feuilles, palme, texFac!, texLum!]) {
     renderer.initTexture(t)
     await souffle()
   }
@@ -1442,8 +1727,9 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
   peindre(jeuNet)
   jalon('première image')
 
-  // Banc d’essai, sur une vue chargée (le milieu de la descente). Il décide deux choses : si l’appareil est vraiment
-  // trop lent, l’affiche fixe reste ; s’il est juste, les images du défilement rapide seront un peu allégées.
+  // Banc d’essai, sur la vue la plus chargée de l’approche : grossie six fois, la ville remplit juste l’écran et presque
+  // tout s’y voit encore. Il décide deux choses : si l’appareil est vraiment trop lent, l’affiche fixe reste ; s’il est
+  // juste, les images du défilement rapide seront un peu allégées.
   {
     const gl = renderer.getContext() as WebGL2RenderingContext
     const chrono = gl.getExtension('EXT_disjoint_timer_query_webgl2')
@@ -1456,7 +1742,7 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
         else peindre(jeuNet)
       }
     }
-    etat.cpas = 0.5
+    etat.cpas = pasPour(6)
     await image()
     salve(3) // réveille le GPU
     let t = 0
@@ -1494,12 +1780,17 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
     }
     // Mesurée ainsi, à froid, une image coûte environ un tiers de plus qu'en plein défilement. Au-delà de 10 ms réelles
     // pour la seule maquette, la page entière ne tiendrait pas dans les 16,7 ms d'une image à 60 par seconde.
-    const k = options.allegement === false || t <= 13 ? 1 : t <= 18 ? 0.85 : 0.72
-    if (k < 1) {
-      jeuVif = jeu(k)
+    // Ce qui coûte, ce sont les pixels de la ville, et surtout leur anticrénelage : deux échantillons au lieu de quatre
+    // retirent un cinquième du temps, et ne se voient pas en mouvement. Une image plus petite en retirerait autant, mais
+    // brouillerait les matières, et l'image nette reviendrait d'un coup à l'arrêt, comme une mise au point.
+    const [k, echantillons] = options.allegement === false || t <= 13 ? [1, 4] : t <= 18 ? [1, 2] : t <= 30 ? [0.85, 2] : [0.72, 2]
+    if (k < 1 || echantillons < 4) {
+      jeuVif = jeu(k, echantillons)
       tailler(jeuVif)
+      // préparé d'avance : la première image allégée ne coûte rien de plus que les autres
+      peindre(jeuVif)
     }
-    mesure = { ms: +t.toFixed(1), allegement: k }
+    mesure = { ms: +t.toFixed(1), allegement: k, echantillons }
     placerCamera()
     peindre(jeuNet)
   }
@@ -1508,16 +1799,53 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
 
   const v = new THREE.Vector3()
   return {
-    regler({ souris, pas }) {
+    regler({ souris, pas, devant, cachee, repos: r, depart }) {
       if (souris) [etat.sx, etat.sy] = souris
-      if (pas !== undefined) etat.pas = pas
-      aRendre = true
+      if (pas !== undefined) etat.pas = Math.min(1, Math.max(0, pas))
+      if (depart !== undefined) {
+        etat.cpas = depart
+        relais = Math.abs(etat.pas - depart) > 0.002 ? { de: depart, t0: 0 } : null
+        if (!relais) etat.cpas = etat.pas
+      }
+      if (souris || pas !== undefined) aRendre = true
+      if (devant !== undefined && devant !== etat.devant) {
+        etat.devant = devant
+        aRendre = true
+      }
+      if (cachee !== undefined && cachee !== etat.cachee) {
+        etat.cachee = cachee
+        if (!cachee) aRendre = true
+      }
+      if (r !== undefined && r !== etat.repos) {
+        etat.repos = r
+        if (!r) aRendre = true
+      }
     },
     soleil,
     dimensionner,
     pointGalerie() {
       v.copy(galerie).project(camera)
       return { x: (v.x * 0.5 + 0.5) * vue.l, y: (-v.y * 0.5 + 0.5) * vue.h }
+    },
+    grossissement: () => distance.d0 / distance.d,
+    pasPour,
+    facade(largeur, hauteur, pas) {
+      if (pas === undefined) return etatFacade(largeur, hauteur)
+      // la caméra va voir là-bas et revient : rien n’est peint entre les deux
+      const ici = [etat.pas, etat.cpas]
+      etat.pas = etat.cpas = pas
+      placerCamera()
+      const e = etatFacade(largeur, hauteur)
+      ;[etat.pas, etat.cpas] = ici
+      placerCamera()
+      return e
+    },
+    async peindreFacade(fa) {
+      await peindreLaFacade(fa)
+      if (!vivant) return
+      renderer.initTexture(texFac!)
+      renderer.initTexture(texLum!)
+      aRendre = true
     },
     rendre(allegee = false) {
       placerCamera()
@@ -1531,6 +1859,8 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
       pmrem.dispose()
       jeter(jeuNet)
       if (jeuVif) jeter(jeuVif)
+      texFac?.dispose()
+      texLum?.dispose()
       renderer.dispose()
     },
   }

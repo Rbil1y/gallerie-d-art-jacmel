@@ -1,7 +1,7 @@
 // L’exposition se lit de deux façons : l’accrochage (la promenade) ou la liste des prix (le registre).
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
 import type { Technique } from '../content/artworks'
-import { useScrollApi } from './scroll'
+import { useScrollApi, type ScrollOpts } from './scroll'
 
 export type Mode = 'accrochage' | 'registre'
 export type Tri = { cle: 'id' | 'prix' | 'annee'; sens: 1 | -1 }
@@ -16,7 +16,7 @@ type ExpoApi = {
   setTri: (t: Tri) => void
   /** ouvre la liste des prix (éventuellement filtrée sur un artiste) et y descend */
   allerAuRegistre: (opts?: { artiste?: string | null }) => void
-  allerAlAccrochage: (salle?: number) => void
+  allerAlAccrochage: (salle?: number, opts?: ScrollOpts) => void
 }
 
 const ExpoContext = createContext<ExpoApi | null>(null)
@@ -41,9 +41,9 @@ export function ExpoProvider({ children }: { children: ReactNode }) {
   )
 
   const allerAlAccrochage = useCallback(
-    (salle?: number) => {
+    (salle?: number, opts?: ScrollOpts) => {
       setMode('accrochage')
-      requestAnimationFrame(() => requestAnimationFrame(() => scrollTo(salle ? `#salle-${salle}` : '#exposition')))
+      requestAnimationFrame(() => requestAnimationFrame(() => scrollTo(salle ? `#salle-${salle}` : '#exposition', opts)))
     },
     [scrollTo],
   )

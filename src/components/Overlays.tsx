@@ -7,7 +7,7 @@ import { Picture } from './Picture'
 import { Close, Arrow } from './Icons'
 import { Dot } from './RedDot'
 import { useRoute } from '../state/route'
-import { useScrollApi, type Room } from '../state/scroll'
+import { useRoom, useScrollApi, type Room } from '../state/scroll'
 import { useGo } from '../state/navigate'
 import { useSelection } from '../state/selection'
 import { useLight } from '../state/light'
@@ -22,7 +22,7 @@ const ORDER: Room[] = ['seuil', 'maison', 'salle-1', 'salle-2', 'salle-3', 'sall
 
 export function PlanOverlay() {
   const { close } = useRoute()
-  const { room } = useScrollApi()
+  const room = useRoom()
   const go = useGo()
   const light = useLight()
   const today = ligneDuJour(light.now)

@@ -1,6 +1,7 @@
 # Gallerie d’art de Jacmel — « La maison aux persiennes »
 
-Site de la galerie : on ouvre les persiennes, la lumière réelle de Jacmel entre, les œuvres sont au mur.
+Site de la galerie : Jacmel en miniature ; on descend dans ses rues jusqu’à la galerie, on ouvre ses persiennes, la
+lumière réelle de Jacmel entre, les œuvres sont au mur.
 Vite + React 19 + TypeScript, `motion` pour le mouvement, `lenis` pour le défilement.
 
 ```bash
@@ -33,6 +34,22 @@ serveur de développement lancé, `npm run maquette:affiches` retire ses affiche
 `npm run textures` recuit les matières de la façade (bois peint, enduit, ombre de palmes) dans
 `src/assets/textures/`. Inutile tant qu’on ne change pas ces matières : les fichiers sont versionnés.
 
+## Le seuil et sa façade
+
+Le défilement du seuil (`src/sections/Seuil.tsx`, constantes `P`) descend dans la maquette 3D jusqu’à la rue, face à la
+galerie, puis ouvre sa porte. La façade est faite deux fois, et les deux doivent se confondre :
+
+- la façade du DOM (`src/components/Doors.tsx`, `src/styles/persiennes.css`, classe `.doors--monde`), posée sur la maison
+  par une matrice calculée depuis la caméra (`facade()` dans `src/maquette/scene.ts`) ; à l’arrivée elle remplit l’écran ;
+- son double peint sur un canevas (`src/maquette/facade.ts`), la texture de la maison vue de loin.
+
+L’ouverture est écrite pièce par pièce dans `src/lib/porte.ts`. La Maison attend derrière la porte, immobile, pendant tout
+le seuil (`.passage` dans `src/styles/seuil.css`), puis reprend le défilement. Sans 3D (pas encore prête, petit appareil,
+économie de données), c’est l’affiche qui grandit jusqu’à la maison, et la porte s’ouvre pareil.
+
+Les deux façades lisent leurs mesures dans `src/lib/facade.ts`. Changer une mesure de `persiennes.css` (porte, enseigne,
+lanternes, marches) demande de la reporter dans `src/maquette/facade.ts`, sinon le passage de l’une à l’autre se verra.
+
 ## Contenu
 
 - `src/content/artworks.ts` : les huit pièces, les quatre salles et leurs textes.
@@ -43,6 +60,6 @@ serveur de développement lancé, `npm run maquette:affiches` retire ses affiche
 ## Mouvement réduit
 
 Le site respecte la préférence « réduire les animations » du système (sous Windows : Paramètres >
-Accessibilité > Effets visuels > Effets d’animation). Dans ce cas, les persiennes s’effacent au lieu de
-s’ouvrir et les révélations sont immédiates. Pour montrer le mouvement complet quand même, ajoutez
+Accessibilité > Effets visuels > Effets d’animation). Dans ce cas, rien ne se déplace : la ville se fond dans la façade,
+les battants s’effacent sur la salle, et les révélations sont immédiates. Pour montrer le mouvement complet quand même, ajoutez
 `?motion=full` à l’adresse (mémorisé pour l’onglet).

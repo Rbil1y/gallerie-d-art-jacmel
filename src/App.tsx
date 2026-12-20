@@ -1,5 +1,6 @@
 // Gallerie d’art de Jacmel — « La maison aux persiennes ».
-// On ouvre les persiennes, la lumière réelle de Jacmel entre, les œuvres sont au mur.
+// Jacmel en miniature ; on descend dans ses rues jusqu’à la galerie, on ouvre ses persiennes, la lumière réelle de
+// Jacmel entre, les œuvres sont au mur.
 import { useEffect, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 import { LightProvider } from './state/light'
@@ -7,7 +8,6 @@ import { RouteProvider, useRoute } from './state/route'
 import { ScrollProvider, useScrollApi } from './state/scroll'
 import { ExpoProvider } from './state/expo'
 import { SelectionProvider } from './state/selection'
-import { Intro } from './components/Intro'
 import { Header, Dock } from './components/Header'
 import { Viewer } from './components/Viewer'
 import { Reader } from './components/Reader'
@@ -28,7 +28,20 @@ function Site() {
   const [entered, setEntered] = useState(false)
   const overlay = route.kind !== 'none'
 
-  // lien direct vers une section (#comptoir…) : on y descend une fois les persiennes ouvertes
+  // le seuil entre en scène quand ses lettres et son affiche sont prêtes (1,2 s au plus) : rien ne se dessine à moitié
+  useEffect(() => {
+    let fini = false
+    const affiche = document.querySelector<HTMLImageElement>('img[data-hero]')
+    const prets = Promise.all([document.fonts?.ready, affiche?.decode?.().catch(() => undefined)])
+    Promise.race([prets, new Promise(r => setTimeout(r, 1200))]).then(() => {
+      if (!fini) setEntered(true)
+    })
+    return () => {
+      fini = true
+    }
+  }, [])
+
+  // lien direct vers une section (#comptoir…) : on y descend tout de suite
   useEffect(() => {
     if (!entered) return
     const h = location.hash.slice(1)
@@ -40,12 +53,12 @@ function Site() {
       <a className="skip" href="#exposition">
         Aller à l’exposition
       </a>
-      <Intro onOpen={() => setEntered(true)} onDone={() => undefined} />
       <div className={`site ${entered ? 'is-entered' : ''}`} inert={overlay}>
         <Header />
         <main id="main">
-          <Seuil entered={entered} />
-          <Maison />
+          <Seuil entered={entered} vers="maison">
+            <Maison />
+          </Seuil>
           <Exposition />
           <Ateliers />
           <Carnets />

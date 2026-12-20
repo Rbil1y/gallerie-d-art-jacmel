@@ -1,7 +1,7 @@
 // Défilement doux à la molette (Lenis), natif au toucher, et repérage de la pièce courante.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Lenis from 'lenis'
-import { reducedMotion } from '../lib/motion'
+import { reducedMotion, type Trajet } from '../lib/motion'
 
 export type Room =
   | 'seuil'
@@ -16,13 +16,21 @@ export type Room =
   | 'comptoir'
   | 'rue'
 
+export type ScrollOpts = {
+  immediate?: boolean
+  offset?: number
+  /** la durée et la courbe du trajet, d’après sa longueur en pixels (sinon : 1,3 s, et l’on ralentit en arrivant) */
+  trajet?: (distance: number) => Trajet
+}
 type ScrollApi = {
-  scrollTo: (target: string | number, opts?: { immediate?: boolean; offset?: number }) => void
+  scrollTo: (target: string | number, opts?: ScrollOpts) => void
   lock: (on: boolean) => void
-  room: Room
 }
 
 const ScrollContext = createContext<ScrollApi | null>(null)
+/** La pièce courante, à part : elle change en plein défilement (en passant la porte, notamment), et seuls l’en-tête, le
+ *  dock et le plan s’en servent. Avec le reste, tout le site serait recalculé à ce moment-là. */
+const RoomContext = createContext<Room>('seuil')
 
 export const HEADER_OFFSET = 72
 
@@ -54,8 +62,8 @@ export function ScrollProvider({ children }: { children: ReactNode }) {
       entries => {
         for (const e of entries) seen.set(e.target, e.isIntersecting)
         const active = [...seen].filter(([, on]) => on).map(([el]) => el as HTMLElement)
-        // la plus profonde l’emporte (une salle dans l’exposition)
-        const best = active.sort((a, b) => depth(b) - depth(a))[0]
+        // la plus profonde l’emporte (une salle dans l’exposition) ; à égalité, la suivante (la maison, vue par la porte du seuil)
+        const best = active.sort((a, b) => depth(b) - depth(a) || (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? 1 : -1))[0]
         if (best?.dataset.room) setRoom(best.dataset.room as Room)
       },
       { rootMargin: '-40% 0px -58% 0px' },
@@ -81,12 +89,14 @@ export function ScrollProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const scrollTo = useCallback((target: string | number, opts: { immediate?: boolean; offset?: number } = {}) => {
+  const scrollTo = useCallback((target: string | number, opts: ScrollOpts = {}) => {
     const offset = opts.offset ?? -HEADER_OFFSET
     const lenis = lenisRef.current
     const el = typeof target === 'string' ? document.querySelector<HTMLElement>(target) : null
     if (lenis) {
-      lenis.scrollTo(el ?? (target as number), { offset: el ? offset : 0, immediate: opts.immediate, duration: 1.3, force: true })
+      const distance = el ? el.getBoundingClientRect().top + offset : (target as number) - window.scrollY
+      const trajet = opts.trajet && distance > 0 ? opts.trajet(distance) : { duration: 1.3 }
+      lenis.scrollTo(el ?? (target as number), { offset: el ? offset : 0, immediate: opts.immediate, ...trajet, force: true })
       return
     }
     const top = el ? el.getBoundingClientRect().top + window.scrollY + offset : (target as number)
@@ -107,8 +117,12 @@ export function ScrollProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const value = useMemo(() => ({ scrollTo, lock, room }), [scrollTo, lock, room])
-  return <ScrollContext.Provider value={value}>{children}</ScrollContext.Provider>
+  const value = useMemo(() => ({ scrollTo, lock }), [scrollTo, lock])
+  return (
+    <ScrollContext.Provider value={value}>
+      <RoomContext.Provider value={room}>{children}</RoomContext.Provider>
+    </ScrollContext.Provider>
+  )
 }
 
 function depth(el: Element) {
@@ -116,6 +130,9 @@ function depth(el: Element) {
   for (let p = el.parentElement; p; p = p.parentElement) d++
   return d
 }
+
+/** la pièce où l’on se trouve */
+export const useRoom = () => useContext(RoomContext)
 
 export function useScrollApi() {
   const v = useContext(ScrollContext)

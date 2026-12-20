@@ -1,6 +1,6 @@
 // En-tête : l’enseigne, les pièces, l’état de la maison, la sélection et le plan.
 import { useEffect, useState } from 'react'
-import { useScrollApi, type Room } from '../state/scroll'
+import { useRoom, type Room } from '../state/scroll'
 import { useRoute } from '../state/route'
 import { useSelection } from '../state/selection'
 import { useLight } from '../state/light'
@@ -31,7 +31,7 @@ export function Logo({ className = '' }: { className?: string }) {
 }
 
 export function Header() {
-  const { room } = useScrollApi()
+  const room = useRoom()
   const { open } = useRoute()
   const { ids } = useSelection()
   const light = useLight()
@@ -41,19 +41,33 @@ export function Header() {
 
   useEffect(() => {
     let last = window.scrollY
+    // la longueur du seuil, relevée quand la fenêtre change : la lire à chaque défilement forcerait le navigateur à tout
+    // remesurer, au milieu de l’image
+    let finSeuil = 0
+    const mesurer = () => {
+      const seuil = document.getElementById('seuil')
+      finSeuil = seuil ? seuil.offsetHeight - window.innerHeight : 0
+    }
     const onScroll = () => {
       const y = window.scrollY
       // tant qu’on avance vers l’œuvre du seuil, l’en-tête reste sans fond : rien entre le regard et le mur
-      const seuil = document.getElementById('seuil')
-      setSolid(y > (seuil ? seuil.offsetHeight - window.innerHeight : 0) + 8)
+      setSolid(y > finSeuil + 8)
       if (Math.abs(y - last) > 6) {
         setHidden(y > 160 && y > last)
         last = y
       }
     }
-    onScroll()
+    const surTaille = () => {
+      mesurer()
+      onScroll()
+    }
+    surTaille()
     window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
+    window.addEventListener('resize', surTaille)
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', surTaille)
+    }
   }, [])
 
   return (
@@ -122,7 +136,7 @@ export function Header() {
 }
 
 export function Dock() {
-  const { room } = useScrollApi()
+  const room = useRoom()
   const { open } = useRoute()
   const { ids } = useSelection()
   const go = useGo()

@@ -1,7 +1,8 @@
 // La maison aux persiennes : une façade de Jacmel, sa porte-fenêtre à deux battants.
 // Trois variables CSS pilotent tout : --latch (la béquille), --louver (0 lames fermées → 1 ouvertes),
 // --open (0 battants fermés → 1 battants ouverts, on passe le seuil).
-// La baie centrale est en vraie 3D, lame par lame ; les baies voisines sont peintes à plat.
+// La baie centrale est en vraie 3D, lame par lame ; devant elle, le mur percé à sa place et les baies voisines sont une
+// image plate, qui avance du même pas.
 import { forwardRef, type CSSProperties } from 'react'
 import { MAISON } from '../content/site'
 
@@ -130,34 +131,45 @@ type Props = {
   sign: Sign
   className?: string
   style?: CSSProperties
+  /** le mur et les palmes dans le même espace 3D que la baie (la fermeture : elle grandit et rapetisse, et Chrome repeindrait
+   *  en retard un mur plat qui revient à l’écran) */
+  volume?: boolean
 }
 
-export const Doors = forwardRef<HTMLDivElement, Props>(function Doors({ sign, className = '', style }, ref) {
+export const Doors = forwardRef<HTMLDivElement, Props>(function Doors({ sign, className = '', style, volume = false }, ref) {
+  const mur = (
+    <>
+      <div className="doors__wall">
+        <span className="doors__plinth" />
+        <BaieVoisine cote="l" />
+        <BaieVoisine cote="r" />
+        <span className="doors__surround doors__surround--main" />
+        <span className="doors__step doors__step--1" />
+        <span className="doors__step doors__step--2" />
+        <span className="doors__plaque">
+          <small>Rue</small>
+          {MAISON.rue.replace(/^Rue\s+/i, '')}
+        </span>
+        <Lanterne cote="l" />
+        <Lanterne cote="r" />
+        <div className="doors__sign" style={{ '--chars': sign.main.length } as CSSProperties}>
+          <div className="doors__paint">
+            <span className="sign__main">{sign.main}</span>
+            <span className="sign__script">{sign.script}</span>
+            <span className="sign__small">{sign.small}</span>
+          </div>
+        </div>
+      </div>
+      <div className="doors__palms">
+        <div className="doors__palms-sway" />
+      </div>
+    </>
+  )
   return (
-    <div ref={ref} className={`doors ${className}`} style={style} aria-hidden>
+    <div ref={ref} className={`doors ${volume ? 'doors--volume' : ''} ${className}`} style={style} aria-hidden>
       <div className="doors__stage">
         <div className="doors__scene">
-          <div className="doors__wall">
-            <span className="doors__plinth" />
-            <BaieVoisine cote="l" />
-            <BaieVoisine cote="r" />
-            <span className="doors__surround doors__surround--main" />
-            <span className="doors__step doors__step--1" />
-            <span className="doors__step doors__step--2" />
-            <span className="doors__plaque">
-              <small>Rue</small>
-              {MAISON.rue.replace(/^Rue\s+/i, '')}
-            </span>
-            <Lanterne cote="l" />
-            <Lanterne cote="r" />
-            <div className="doors__sign" style={{ '--chars': sign.main.length } as CSSProperties}>
-              <div className="doors__paint">
-                <span className="sign__main">{sign.main}</span>
-                <span className="sign__script">{sign.script}</span>
-                <span className="sign__small">{sign.small}</span>
-              </div>
-            </div>
-          </div>
+          {volume && mur}
           <div className="doors__bay doors__bay--live">
             <span className="doors__reveal doors__reveal--t" />
             <span className="doors__reveal doors__reveal--b" />
@@ -168,10 +180,8 @@ export const Doors = forwardRef<HTMLDivElement, Props>(function Doors({ sign, cl
               <Menuiserie />
             </div>
           </div>
-          <div className="doors__palms">
-            <div className="doors__palms-sway" />
-          </div>
         </div>
+        {!volume && <div className="doors__face">{mur}</div>}
         <span className="doors__vignette" />
       </div>
     </div>

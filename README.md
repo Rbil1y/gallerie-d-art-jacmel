@@ -14,7 +14,7 @@ npm run build      # build de production (servi à la racine de galeridajakmel.a
 ## Remplacer les photographies
 
 Toutes les images partent de `assets/photos/<slug>.jpg`. Au `dev` et au `build`, `scripts/build-images.mjs`
-fabrique les versions web (AVIF + WebP, 640/1280/2048 px, aperçu flou) dans `public/img/gen/`.
+fabrique les versions web (AVIF + WebP, 640/1280/2048/3200 px, aperçu flou) dans `public/img/gen/`.
 
 1. Déposez votre photo dans `assets/photos/` **sous le même nom** que celle qu’elle remplace
    (ex. `baie.jpg` pour « Lumière sur la baie »), ou avec un nouveau nom.
@@ -61,6 +61,14 @@ Passé la porte, l’écran reste en place et le défilement fait marcher le lon
 - Mouvement réduit, ou écran de moins de 520 px de haut : pas de marche, les mêmes pièces de haut en bas (`.mur--pose`).
 - Le fer détouré vient de `npm run detourage` (`src/assets/fer/`, versionné) : à relancer si `lasiren.jpg` change ; ses
   retouches à la main sont en tête du script.
+
+Une œuvre s’ouvre sur le mur de sa salle (`src/components/Viewer.tsx`) ; on s’en approche à la molette, au doigt ou au clavier
+(`src/lib/loupe.ts`), jusqu’à la définition de la photographie : 3200 px de large ou plus donnent le meilleur zoom.
+
+## Hors du site
+
+`npm run partage` (serveur de développement lancé) refait l’image qui s’affiche quand on partage le lien, l’icône de téléphone et la
+porte fermée de la page 404 (`public/`, versionnés). À relancer si la façade ou l’entrée changent.
 
 ## Contenu
 

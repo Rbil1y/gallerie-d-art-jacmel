@@ -1,13 +1,14 @@
 // La fermeture : en arrivant au bout, les battants se referment et l’enseigne dit à quand.
-// Puis le colophon : crédits, licences, et qui a fait quoi.
+// Puis le pied de page ; les crédits et les licences ont leur fenêtre (components/Credits).
 import { useEffect, useRef, useState } from 'react'
 import { Doors } from '../components/Doors'
 import { Daylight } from '../components/Daylight'
-import { Logo } from '../components/Header'
+import { Logo, NAV } from '../components/Header'
 import { ArrowUp, ArrowUpRight } from '../components/Icons'
 import { useLight } from '../state/light'
+import { useGo } from '../state/navigate'
+import { useRoute } from '../state/route'
 import { useScrollApi } from '../state/scroll'
-import { CREDITS } from '../content/credits'
 import { MAISON } from '../content/site'
 import { heureCourte } from '../lib/jacmel'
 import { reducedMotion } from '../lib/motion'
@@ -24,6 +25,8 @@ export function Fermeture() {
   const [proche, setProche] = useState(false)
   const { open } = useLight()
   const { scrollTo } = useScrollApi()
+  const { open: ouvrir } = useRoute()
+  const go = useGo()
 
   const apply = (p: number) => {
     const el = doors.current
@@ -109,57 +112,46 @@ export function Fermeture() {
         <div className="colophon__grid wrap">
           <div className="colophon__brand">
             <Logo />
-            <p className="ui">
-              {MAISON.rue}, {MAISON.ville} — {MAISON.region}
-              <br />
-              <a className="link" href={`mailto:${MAISON.email}`}>
-                {MAISON.email}
-              </a>{' '}
-              · {MAISON.telephone}
-            </p>
+            <p className="lead">{open.label}</p>
             <button type="button" className="btn btn--ghost colophon__top" onClick={() => scrollTo(0)}>
               Rouvrir les persiennes <ArrowUp />
             </button>
           </div>
-          <div className="colophon__credits">
-            <h2 className="label">Photographies</h2>
-            <ul className="ui">
-              {CREDITS.map(c => (
-                <li key={c.image}>
-                  {c.sujet} — {c.auteur},{' '}
-                  <a className="link" href={c.licenceUrl} target="_blank" rel="noreferrer license">
-                    {c.licence}
-                  </a>
-                  ,{' '}
-                  <a className="link" href={c.source} target="_blank" rel="noreferrer">
-                    Wikimedia Commons
-                  </a>
-                </li>
-              ))}
-            </ul>
-            <p className="ui muted">
-              Images recadrées et compressées pour le web ; les adaptations restent sous la même licence. Œuvres reproduites : visuels provisoires.
-            </p>
+          <div className="colophon__col ui">
+            <h2 className="label">Nous joindre</h2>
+            <a href={`mailto:${MAISON.email}`}>{MAISON.email}</a>
+            <a href={MAISON.telephoneHref}>{MAISON.telephone}</a>
+            <a href={MAISON.instagram} target="_blank" rel="noreferrer">
+              Instagram <ArrowUpRight size={12} />
+            </a>
+            <button type="button" onClick={() => go('comptoir')}>
+              {MAISON.rue}, {MAISON.ville}
+            </button>
           </div>
-          <div className="colophon__meta">
-            <h2 className="label">Maquette</h2>
-            <p className="ui">
-              Jacmel en miniature : modèle 3D généré d’après les données{' '}
-              <a className="link" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer license">
-                © contributeurs OpenStreetMap
-              </a>{' '}
-              (ODbL). Matériaux et couleurs de la Douane, de l’ancien bureau du port et de la rue du Commerce relevés sur des photographies de Wikimedia Commons (Kitanago, Nyou9117, Caribeanvybz, 2021-2024) ; toitures, wharf et Marché en fer d’après les vidéos de Wilaventure (vol de drone, octobre 2026) et de RTG 18 (janvier 2025). Toutes utilisées comme références, rien n’en est reproduit.
-            </p>
-            <h2 className="label">Typographies</h2>
-            <p className="ui">Newsreader (Production Type), Hanken Grotesk (Alfredo Marco Pradil), Besley (Owen Earl) — SIL Open Font License.</p>
-            <h2 className="label">Lumière</h2>
-            <p className="ui">La lumière du site suit le soleil réel au-dessus de Jacmel (18,23° N, 72,53° O).</p>
-            <p className="ui colophon__made">
-              © 2026 {MAISON.nom} ·{' '}
-              <a className="link" href="https://aylab.co" target="_blank" rel="noreferrer">
-                Conception &amp; développement — Aylab.co <ArrowUpRight size={12} />
-              </a>
-            </p>
+          <div className="colophon__col ui">
+            <h2 className="label">Voir</h2>
+            {NAV.slice(0, 4).map(n => (
+              <button key={n.room} type="button" onClick={() => go(n.room)}>
+                {n.label}
+              </button>
+            ))}
+          </div>
+          <div className="colophon__col ui">
+            <h2 className="label">Ce site</h2>
+            <button type="button" onClick={() => ouvrir({ kind: 'plan' })}>
+              Plan de la maison
+            </button>
+            <button type="button" onClick={() => ouvrir({ kind: 'credits' })}>
+              Crédits et licences
+            </button>
+          </div>
+          <div className="colophon__bas ui">
+            <span>
+              © 2026 {MAISON.nom} — {MAISON.region}
+            </span>
+            <a className="link" href="https://aylab.co" target="_blank" rel="noreferrer">
+              Conception &amp; développement : Aylab.co <ArrowUpRight size={12} />
+            </a>
           </div>
         </div>
       </div>

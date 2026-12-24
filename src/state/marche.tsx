@@ -3,6 +3,7 @@
 // place à chaque image, et on pose dans la page les repères dont la navigation a besoin.
 // Mouvement réduit, ou écran très bas : pas de marche, les mêmes pièces se suivent de haut en bas.
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { PLAN_MUR, pointer, surLePlan } from '../components/Plan'
 import { useScrollApi, type Room } from './scroll'
 import { tracer, type Arret, type Trace } from '../lib/marche'
 import { reducedMotion } from '../lib/motion'
@@ -66,6 +67,8 @@ export function MarcheProvider({ children }: { children: ReactNode }) {
     demande: 0,
     oeuvres: [] as { id: string; x: number }[],
     /** ce qui se peint, et s’éteint loin de nous : [élément, début, fin] sur le mur */
+    /** du mur au plan de la maison : [place sur le mur, place sur le plan] */
+    plan: [] as [number, number][],
     morceaux: [] as { el: HTMLElement; a: number; b: number; la: boolean }[],
     /** le sol : court, il nous suit par pas entiers de carreaux ; `fin` : là où il s’arrête, devant la baie */
     sol: { el: null as HTMLElement | null, largeur: 0, pas: 1, fin: 0, n: -1 },
@@ -110,6 +113,14 @@ export function MarcheProvider({ children }: { children: ReactNode }) {
     // la ligne paraît une fois entré ; l’en-tête, le dock et elle passent au noir avec la salle
     const dedans = s > v.largeur * 0.12
     if (dedans !== v.dedans) document.querySelector('.ligne')?.toggleAttribute('data-la', (v.dedans = dedans))
+    // …et le point rouge du plan avance avec nous
+    let k = 0
+    while (k < v.plan.length - 2 && x > v.plan[k + 1][0]) k++
+    if (v.plan.length > 1) {
+      const [[x0, p0], [x1, p1]] = [v.plan[k], v.plan[k + 1]]
+      surLePlan.x = p0 + (p1 - p0) * borne((x - x0) / Math.max(1, x1 - x0), 0, 1)
+      pointer()
+    }
     const c = x + v.largeur / 2
     const obscur = dedans && window.scrollY < v.debut + v.trace.longueur + 40 && v.sombres.some(([a, b]) => c > a && c < b)
     if (obscur !== v.obscur) {
@@ -186,6 +197,8 @@ export function MarcheProvider({ children }: { children: ReactNode }) {
         oeuvres,
         sombres: pans.filter(q => q.hasAttribute('data-obscur')).map(q => [gauche(q), gauche(q) + q.offsetWidth]),
       })
+      v.plan = [...pans.map((q, i): [number, number] => [debuts[i], PLAN_MUR[q.dataset.pan!]]), [bout, PLAN_MUR.bout]]
+      surLePlan.actif = true
       // les retours de mur, à la jonction des salles
       el.querySelectorAll<HTMLElement>('[data-retour]').forEach(r => {
         const q = pans.find(k => k.dataset.pan === r.dataset.retour)
@@ -241,6 +254,7 @@ export function MarcheProvider({ children }: { children: ReactNode }) {
       cancelAnimationFrame(v.demande)
       clearTimeout(v.attente)
       v.demande = 0
+      surLePlan.actif = false
       if (v.obscur) for (const sel of ['.hdr', '.dock']) document.querySelector(sel)?.removeAttribute('data-obscur')
       Object.assign(v, { trace: null, obscur: false, mer: false, dedans: false })
     }

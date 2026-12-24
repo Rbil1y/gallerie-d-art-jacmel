@@ -13,6 +13,7 @@ import { Header, Dock } from './components/Header'
 import { Viewer } from './components/Viewer'
 import { Reader } from './components/Reader'
 import { Registre } from './components/Registre'
+import { Credits } from './components/Credits'
 import { PlanOverlay, SelectionDrawer } from './components/Overlays'
 import { Seuil } from './sections/Seuil'
 import { Mur } from './sections/Mur'
@@ -46,12 +47,42 @@ function Site() {
   useEffect(() => {
     if (!entered) return
     const h = location.hash.slice(1)
-    if (SECTION_HASHES.includes(h)) requestAnimationFrame(() => scrollTo(`#${h}`, { immediate: true }))
+    if (!SECTION_HASHES.includes(h)) return
+    // la page s’allonge encore un instant (le mur se mesure, les images prennent leur place) : on garde le cap jusque-là,
+    // sauf si le visiteur bouge le premier
+    let demande = 0
+    const viser = () => {
+      cancelAnimationFrame(demande)
+      demande = requestAnimationFrame(() => scrollTo(`#${h}`, { immediate: true }))
+    }
+    const taille = new ResizeObserver(viser)
+    const gestes = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const
+    const lacher = () => {
+      taille.disconnect()
+      clearTimeout(fin)
+      for (const g of gestes) window.removeEventListener(g, lacher)
+    }
+    const fin = setTimeout(lacher, 2500)
+    for (const g of gestes) window.addEventListener(g, lacher, { passive: true })
+    viser()
+    taille.observe(document.body)
+    return () => {
+      cancelAnimationFrame(demande)
+      lacher()
+    }
   }, [entered, scrollTo])
 
   return (
     <>
-      <a className="skip" href="#exposition">
+      <a
+        className="skip"
+        href="#exposition"
+        onClick={e => {
+          e.preventDefault()
+          scrollTo('#exposition')
+          document.querySelector<HTMLElement>('.bloc--intro .btn')?.focus({ preventScroll: true })
+        }}
+      >
         Aller à l’exposition
       </a>
       <div className={`site ${entered ? 'is-entered' : ''}`} inert={overlay}>
@@ -71,6 +102,7 @@ function Site() {
         {route.kind === 'oeuvre' && <Viewer key="viewer" id={route.id} />}
         {route.kind === 'carnet' && <Reader key="reader" no={route.no} />}
         {route.kind === 'prix' && <Registre key="prix" />}
+        {route.kind === 'credits' && <Credits key="credits" />}
         {route.kind === 'plan' && <PlanOverlay key="plan" />}
         {route.kind === 'selection' && <SelectionDrawer key="selection" />}
       </AnimatePresence>

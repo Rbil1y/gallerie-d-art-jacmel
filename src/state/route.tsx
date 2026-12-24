@@ -9,6 +9,7 @@ export type Route =
   | { kind: 'plan' }
   | { kind: 'selection' }
   | { kind: 'prix' }
+  | { kind: 'credits' }
 
 const NONE: Route = { kind: 'none' }
 
@@ -21,6 +22,7 @@ export function parse(hash: string): Route {
   if (h === 'plan') return { kind: 'plan' }
   if (h === 'selection') return { kind: 'selection' }
   if (h === 'prix') return { kind: 'prix' }
+  if (h === 'credits') return { kind: 'credits' }
   return NONE
 }
 
@@ -36,6 +38,8 @@ export function hashOf(r: Route) {
       return '#selection'
     case 'prix':
       return '#prix'
+    case 'credits':
+      return '#credits'
     default:
       return ''
   }

@@ -1,28 +1,37 @@
-// Le plan de la maison : la navigation dessinée comme un relevé d’architecte.
-// Murs pochés, débattements de portes, enfilade des salles de la terre vers la mer.
-import { motion } from 'motion/react'
+// Le plan de la maison : la navigation dessinée comme un relevé d’architecte. On entre par la rue, à gauche, et l’on suit
+// l’enfilade des salles jusqu’à la terrasse et la mer ; derrière, le comptoir, les carnets, la cour des ateliers.
+import { useLayoutEffect, useRef } from 'react'
 import type { Room } from '../state/scroll'
 
 export type PlanRoom = {
   id: Room
   label: string
-  /** x, y, largeur, hauteur dans le repère 400 × 280 */
+  /** x, y, largeur, hauteur dans le repère 400 × 250 */
   r: [number, number, number, number]
   court?: boolean
 }
 
 export const PLAN_ROOMS: PlanRoom[] = [
-  { id: 'registre', label: 'Prix', r: [16, 16, 134, 76] },
-  { id: 'ateliers', label: 'Ateliers', r: [150, 16, 140, 76], court: true },
-  { id: 'carnets', label: 'Carnets', r: [290, 16, 94, 76] },
-  { id: 'salle-1', label: 'Salle 1', r: [16, 92, 92, 84] },
-  { id: 'salle-2', label: 'Salle 2', r: [108, 92, 92, 84] },
-  { id: 'salle-3', label: 'Salle 3', r: [200, 92, 92, 84] },
-  { id: 'salle-4', label: 'Salle 4', r: [292, 92, 92, 84] },
-  { id: 'comptoir', label: 'Comptoir', r: [16, 176, 134, 60] },
-  { id: 'seuil', label: 'Seuil', r: [150, 176, 100, 60] },
-  { id: 'maison', label: 'La maison', r: [250, 176, 134, 60] },
+  { id: 'registre', label: 'Prix', r: [14, 24, 60, 96] },
+  { id: 'comptoir', label: 'Comptoir', r: [74, 24, 96, 96] },
+  { id: 'carnets', label: 'Carnets', r: [170, 24, 80, 96] },
+  { id: 'ateliers', label: 'Ateliers', r: [250, 24, 102, 96], court: true },
+  { id: 'maison', label: 'La maison', r: [14, 120, 76, 92] },
+  { id: 'salle-1', label: 'Matière', r: [90, 120, 64, 92] },
+  { id: 'salle-2', label: 'Rite', r: [154, 120, 64, 92] },
+  { id: 'salle-3', label: 'Lumière', r: [218, 120, 64, 92] },
+  { id: 'salle-4', label: 'Littoral', r: [282, 120, 70, 92] },
 ]
+
+/** Où commence, sur le plan, chaque morceau du mur (state/marche.tsx : data-pan) ; `bout` : face à la mer. */
+export const PLAN_MUR: Record<string, number> = { entree: 52, maison: 58, exposition: 72, 'salle-1': 92, 'salle-2': 156, 'salle-3': 220, 'salle-4': 284, mer: 346, bout: 364 }
+const Y_MARCHE = 188
+/** La place du visiteur dans l’enfilade, tenue par la marche ; sans elle, on se fie à la pièce. */
+export const surLePlan = { actif: false, x: 52 }
+/** Écrit la place du point rouge sur tous les plans affichés. */
+export const pointer = () => {
+  for (const el of document.getElementsByClassName('plan__vous')) (el as SVGElement).style.transform = `translate(${surLePlan.x.toFixed(1)}px, ${Y_MARCHE}px)`
+}
 
 export const ROOM_NAMES: Record<Room, string> = {
   seuil: 'Le seuil',
@@ -38,56 +47,58 @@ export const ROOM_NAMES: Record<Room, string> = {
   rue: 'La rue',
 }
 
-const center = (id: Room): [number, number] => {
-  if (id === 'rue') return [200, 250]
-  const room = PLAN_ROOMS.find(r => r.id === id)!
-  // le point se pose au-dessus du nom de la pièce
-  return [room.r[0] + room.r[2] / 2, room.r[1] + room.r[3] / 2 - 17]
+const place = (id: Room): [number, number] => {
+  if (id === 'seuil') return [52, 226]
+  if (id === 'rue') return [100, 226]
+  const { r } = PLAN_ROOMS.find(q => q.id === id)!
+  // sous le nom de la pièce
+  return [r[0] + r[2] / 2, id === 'maison' || id.startsWith('salle') ? Y_MARCHE : r[1] + r[3] / 2 + 18]
 }
 
-/** Murs : contour + cloisons, avec les ouvertures des portes (dessinés en tracés). */
-const WALLS = [
-  // façade arrière
-  'M16 16 H384',
-  // côtés
-  'M16 16 V236',
-  'M384 16 V236',
-  // façade sur rue, porte d’entrée entre 182 et 218
-  'M16 236 H182',
-  'M218 236 H384',
-  // cloison arrière / salles (ouvertures : registre 60–84, cour 222–262, carnets 326–350)
-  'M16 92 H60',
-  'M84 92 H222',
-  'M262 92 H326',
-  'M350 92 H384',
-  // cloison salles / avant (ouvertures : seuil 163–187, vers la salle 2)
-  'M16 176 H163',
-  'M187 176 H384',
-  // enfilade des salles (ouvertures 122–146)
-  'M108 92 V122',
-  'M108 146 V176',
-  'M200 92 V122',
-  'M200 146 V176',
-  'M292 92 V122',
-  'M292 146 V176',
-  // rang arrière
-  'M150 16 V92',
-  'M290 16 V92',
-  // rang avant (ouvertures 194–218)
-  'M150 176 V194',
-  'M150 218 V236',
-  'M250 176 V194',
-  'M250 218 V236',
+/** Gros murs, pochés. */
+const MURS = [
+  'M14 24H352',
+  'M14 24V212',
+  'M352 24V152',
+  'M352 204V212',
+  // la porte sur la rue, entre 40 et 64
+  'M14 212H40',
+  'M64 212H352',
 ]
-
-/** Débattements de portes : quart de cercle + battant. */
-const SWINGS = [
-  'M182 236 A18 18 0 0 1 200 218 M182 236 L182 218',
-  'M218 236 A18 18 0 0 0 200 218 M218 236 L218 218',
-  'M163 176 A24 24 0 0 0 187 152 M163 176 L163 152',
-  'M60 92 A24 24 0 0 0 84 116 M60 92 L60 116',
-  'M350 92 A24 24 0 0 1 326 116 M350 92 L350 116',
+/** Cloisons : l’enfilade (portes de 170 à 200), et le mur du fond, celui de l’accrochage. */
+const CLOISONS = [
+  'M14 120H32',
+  'M50 120H112',
+  'M130 120H192',
+  'M210 120H302',
+  'M326 120H352',
+  ...[90, 154, 218, 282].flatMap(x => [`M${x} 120V166`, `M${x} 198V212`]),
+  'M74 24V84',
+  'M74 104V120',
+  'M170 24V120',
+  'M250 24V120',
 ]
+/** Portes : le battant, et la course qu’il décrit. */
+const PORTES = [
+  'M40 212V200M40 200A12 12 0 0 1 52 212',
+  'M64 212V200M64 200A12 12 0 0 0 52 212',
+  'M32 120V102M32 102A18 18 0 0 1 50 120',
+  'M112 120V102M112 102A18 18 0 0 1 130 120',
+  'M192 120V102M192 102A18 18 0 0 1 210 120',
+]
+/** Les huit œuvres, au mur. */
+const OEUVRES = [
+  [95, 107],
+  [135, 147],
+  [160, 170],
+  [175, 188],
+  [226, 241],
+  [256, 271],
+  [286, 298],
+  [331, 344],
+]
+/** La terrasse et l’eau. */
+const VAGUES = [0, 1, 2].map(i => `M${376 + i * 8} 128q3 6 0 12t0 12t0 12t0 12t0 12t0 12`)
 
 type Props = {
   room: Room
@@ -98,11 +109,18 @@ type Props = {
 }
 
 export function PlanSvg({ room, onSelect, labels = true, className = '', title }: Props) {
-  const [cx, cy] = center(room)
+  const vous = useRef<SVGGElement>(null)
+  // écrit à la main, pas par React : pendant la marche, le point avance à chaque image
+  useLayoutEffect(() => {
+    const enMarche = surLePlan.actif && (room === 'maison' || room.startsWith('salle'))
+    const [x, y] = enMarche ? [surLePlan.x, Y_MARCHE] : place(room)
+    vous.current?.classList.toggle('plan__vous', enMarche)
+    if (vous.current) vous.current.style.transform = `translate(${x}px, ${y}px)`
+  }, [room])
   return (
     <svg
       className={`plan ${className}`}
-      viewBox="0 0 400 280"
+      viewBox="0 0 400 250"
       role={onSelect ? 'group' : title ? 'img' : undefined}
       aria-label={title}
       aria-hidden={!onSelect && !title ? true : undefined}
@@ -114,10 +132,15 @@ export function PlanSvg({ room, onSelect, labels = true, className = '', title }
         const active = p.id === room
         const body = (
           <>
-            <rect className={`plan__room ${active ? 'is-active' : ''} ${p.court ? 'is-court' : ''}`} x={x + 3} y={y + 3} width={w - 6} height={h - 6} />
-            {p.court && <circle className="plan__tree" cx={x + w - 30} cy={y + 30} r={14} />}
+            <rect className={`plan__room ${active ? 'is-active' : ''} ${p.court ? 'is-court' : ''}`} x={x + 2} y={y + 2} width={w - 4} height={h - 4} />
+            {p.court && (
+              <g className="plan__tree">
+                <circle cx={x + 25} cy={y + 24} r={13} />
+                <circle cx={x + 25} cy={y + 24} r={0.9} />
+              </g>
+            )}
             {labels && (
-              <text className="plan__label" x={x + w / 2} y={y + h / 2 + (p.court ? 6 : 4)} textAnchor="middle">
+              <text className="plan__label" x={x + w / 2} y={y + h / 2 + 4} textAnchor="middle">
                 {p.label}
               </text>
             )}
@@ -140,36 +163,47 @@ export function PlanSvg({ room, onSelect, labels = true, className = '', title }
           <g key={p.id}>{body}</g>
         )
       })}
-      <g className="plan__walls">
-        {WALLS.map((d, i) => (
-          <path key={i} d={d} />
+      <g className="plan__cloisons">
+        {CLOISONS.map(d => (
+          <path key={d} d={d} />
         ))}
       </g>
-      <g className="plan__swings">
-        {SWINGS.map((d, i) => (
-          <path key={i} d={d} />
+      <g className="plan__walls">
+        {MURS.map(d => (
+          <path key={d} d={d} />
+        ))}
+      </g>
+      <g className="plan__detail">
+        {PORTES.map(d => (
+          <path key={d} d={d} />
+        ))}
+        {/* la terrasse, sa balustrade, et l’eau */}
+        <path d="M354.5 152H368V204H354.5" />
+        <path className="plan__balustre" d="M365 154V202" />
+        {VAGUES.map(d => (
+          <path key={d} className="plan__eau" d={d} />
+        ))}
+        {/* la rue */}
+        <path className="plan__rue" d="M4 239H352" />
+      </g>
+      <g className="plan__oeuvres">
+        {OEUVRES.map(([a, b]) => (
+          <path key={a} d={`M${a} 125.5H${b}`} />
         ))}
       </g>
       {labels && (
         <>
-          <text className="plan__street" x={200} y={270} textAnchor="middle">
+          <text className="plan__street" x={222} y={232} textAnchor="middle">
             Rue Barranquilla
           </text>
-          <text className="plan__side" x={16} y={274}>
-            Terre
-          </text>
-          <text className="plan__side" x={384} y={274} textAnchor="end">
+          <text className="plan__side" transform="translate(395 118) rotate(-90)" textAnchor="start">
             Mer
           </text>
         </>
       )}
-      <motion.circle
-        className="plan__dot"
-        r={labels ? 6 : 16}
-        initial={false}
-        animate={{ cx, cy }}
-        transition={{ type: 'spring', bounce: 0, duration: 0.5 }}
-      />
+      <g ref={vous} className="plan__point">
+        <circle className="plan__dot" r={labels ? 5 : 17} />
+      </g>
     </svg>
   )
 }

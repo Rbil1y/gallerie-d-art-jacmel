@@ -34,6 +34,19 @@ const RoomContext = createContext<Room>('seuil')
 
 export const HEADER_OFFSET = 72
 
+/** Une pièce derrière la porte, en mouvement réduit : tant que dure le seuil, elle est collée en haut de l’écran, et sa place
+ *  apparente n’est pas la sienne. Rend le défilement où elle sera vraiment en haut ; sinon, rien. */
+function hautDerriereLaPorte(el: HTMLElement | null) {
+  const dedans = el?.closest<HTMLElement>('.passage__dedans')
+  const passage = dedans?.parentElement
+  if (!el || !dedans || !passage) return null
+  const colle = passage.offsetHeight - dedans.offsetHeight
+  // compté de boîte en boîte : la pièce paraît plus petite tant que la porte n’est pas passée
+  let y = 0
+  for (let n: HTMLElement | null = el; n && n !== dedans; n = n.offsetParent as HTMLElement | null) y += n.offsetTop
+  return passage.getBoundingClientRect().top + window.scrollY + colle + y
+}
+
 export function ScrollProvider({ children }: { children: ReactNode }) {
   const lenisRef = useRef<Lenis | null>(null)
   const [room, setRoom] = useState<Room>('seuil')
@@ -102,13 +115,15 @@ export function ScrollProvider({ children }: { children: ReactNode }) {
     const offset = opts.offset ?? -HEADER_OFFSET
     const lenis = lenisRef.current
     const el = typeof target === 'string' ? document.querySelector<HTMLElement>(target) : null
+    const derriere = hautDerriereLaPorte(el)
     if (lenis) {
+      if (derriere !== null) return lenis.scrollTo(derriere + offset, { immediate: opts.immediate, duration: 1.3, force: true })
       const distance = el ? el.getBoundingClientRect().top + offset : (target as number) - window.scrollY
       const trajet = opts.trajet && distance > 0 ? opts.trajet(distance) : { duration: 1.3 }
       lenis.scrollTo(el ?? (target as number), { offset: el ? offset : 0, immediate: opts.immediate, ...trajet, force: true })
       return
     }
-    const top = el ? el.getBoundingClientRect().top + window.scrollY + offset : (target as number)
+    const top = derriere !== null ? derriere + offset : el ? el.getBoundingClientRect().top + window.scrollY + offset : (target as number)
     window.scrollTo({ top, behavior: opts.immediate || reducedMotion() ? 'auto' : 'smooth' })
   }, [])
 

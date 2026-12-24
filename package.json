@@ -14,6 +14,7 @@
     "detourage": "node scripts/build-detourage.mjs",
     "maquette": "node scripts/maquette/construire.mjs",
     "maquette:affiches": "node scripts/maquette/affiches.mjs",
+    "partage": "node scripts/partage.mjs",
     "photos:fetch": "node scripts/fetch-commons.mjs",
     "test": "vitest run"
   },

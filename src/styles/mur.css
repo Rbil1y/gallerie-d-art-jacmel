@@ -421,6 +421,20 @@
   top: -8%;
   height: 128%;
   --light-stretch: 1;
+  /* peint une fois avec le mur : sur une couche à lui, son flou et son masque se recalculeraient à chaque pas. Et le flou
+     vient des dégradés eux-mêmes : un filtre serait refait pour chaque tuile du mur, en pleine marche. */
+  will-change: auto;
+  filter: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgb(var(--light-rgb) / 0) 0,
+    rgb(var(--light-rgb) / 0.3) calc(var(--light-slat) * 0.1),
+    rgb(var(--light-rgb) / 0.92) calc(var(--light-slat) * 0.24),
+    rgb(var(--light-rgb) / 0.92) calc(var(--light-slat) * 0.52),
+    rgb(var(--light-rgb) / 0.3) calc(var(--light-slat) * 0.68),
+    rgb(var(--light-rgb) / 0) calc(var(--light-slat) * 0.8),
+    rgb(var(--light-rgb) / 0) var(--light-slat)
+  );
 }
 [data-theme='nuit'] .pan__fenetre--lune .daylight {
   opacity: 1;

@@ -388,17 +388,43 @@ span.slat {
   height: auto;
   overflow: visible;
 }
-.plan__walls path {
+.plan__walls path,
+.plan__cloisons path {
   fill: none;
   stroke: var(--ink);
-  stroke-width: 5;
+  stroke-width: 5.5;
   stroke-linecap: square;
 }
-.plan__swings path {
+.plan__cloisons path {
+  stroke-width: 3;
+  stroke-linecap: butt;
+}
+.plan__detail path {
   fill: none;
   stroke: var(--ink-3);
-  stroke-width: 1;
-  stroke-dasharray: 2 2.5;
+  stroke-width: 0.8;
+}
+.plan__detail .plan__balustre {
+  stroke-width: 3;
+  stroke-dasharray: 1 2.4;
+}
+.plan__detail .plan__eau {
+  stroke: #3d7f98;
+  stroke-width: 1.1;
+}
+.plan__detail .plan__rue {
+  stroke-dasharray: 9 5;
+}
+.plan__oeuvres path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.6;
+}
+.plan__point {
+  transition: transform 0.5s var(--settle);
+}
+.plan__point.plan__vous {
+  transition: none;
 }
 .plan__room {
   fill: transparent;
@@ -424,9 +450,9 @@ span.slat {
   fill: color-mix(in oklab, var(--rouge) 9%, transparent);
 }
 .plan__tree {
-  fill: none;
-  stroke: var(--ink-3);
-  stroke-width: 1;
+  fill: color-mix(in oklab, #6f8f5c 16%, transparent);
+  stroke: #6f8f5c;
+  stroke-width: 0.9;
   stroke-dasharray: 3 2;
 }
 .plan__label {
@@ -455,15 +481,17 @@ span.slat {
   fill: var(--rouge);
 }
 .plan--mini {
-  width: 32px;
-  height: 23px;
+  width: 34px;
+  height: 21px;
   flex: none;
 }
 .plan--mini .plan__walls path {
-  stroke-width: 10;
+  stroke-width: 13;
 }
-.plan--mini .plan__swings,
-.plan--mini .plan__tree {
+.plan--mini .plan__cloisons path {
+  stroke-width: 9;
+}
+.plan--mini :is(.plan__detail, .plan__tree, .plan__oeuvres) {
   display: none;
 }
 .plan--mini .plan__room.is-active,

@@ -113,7 +113,7 @@ export function Viewer({ id }: { id: string }) {
     quitter()
     setTimeout(() => {
       scrollTo('#comptoir')
-      setTimeout(() => document.getElementById('f-message')?.focus({ preventScroll: true }), 900)
+      setTimeout(() => document.getElementById('ecrire')?.focus({ preventScroll: true }), 900)
     }, 380)
   }
 

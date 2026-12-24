@@ -209,8 +209,8 @@ html::-webkit-scrollbar {
     color: var(--ink);
   }
   .dock__item .plan--mini {
-    width: 26px;
-    height: 19px;
+    width: 29px;
+    height: 18px;
   }
   .dock__glyph {
     width: 20px;

@@ -12,7 +12,7 @@ export type PlanRoom = {
 }
 
 export const PLAN_ROOMS: PlanRoom[] = [
-  { id: 'registre', label: 'Registre', r: [16, 16, 134, 76] },
+  { id: 'registre', label: 'Prix', r: [16, 16, 134, 76] },
   { id: 'ateliers', label: 'Ateliers', r: [150, 16, 140, 76], court: true },
   { id: 'carnets', label: 'Carnets', r: [290, 16, 94, 76] },
   { id: 'salle-1', label: 'Salle 1', r: [16, 92, 92, 84] },
@@ -21,7 +21,7 @@ export const PLAN_ROOMS: PlanRoom[] = [
   { id: 'salle-4', label: 'Salle 4', r: [292, 92, 92, 84] },
   { id: 'comptoir', label: 'Comptoir', r: [16, 176, 134, 60] },
   { id: 'seuil', label: 'Seuil', r: [150, 176, 100, 60] },
-  { id: 'maison', label: 'Salon', r: [250, 176, 134, 60] },
+  { id: 'maison', label: 'La maison', r: [250, 176, 134, 60] },
 ]
 
 export const ROOM_NAMES: Record<Room, string> = {
@@ -31,7 +31,7 @@ export const ROOM_NAMES: Record<Room, string> = {
   'salle-2': 'Salle 2 — Rite',
   'salle-3': 'Salle 3 — Lumière',
   'salle-4': 'Salle 4 — Littoral',
-  registre: 'Le registre',
+  registre: 'La liste des prix',
   ateliers: 'Les ateliers',
   carnets: 'Les carnets',
   comptoir: 'Le comptoir',
@@ -39,7 +39,7 @@ export const ROOM_NAMES: Record<Room, string> = {
 }
 
 const center = (id: Room): [number, number] => {
-  if (id === 'rue') return [200, 258]
+  if (id === 'rue') return [200, 250]
   const room = PLAN_ROOMS.find(r => r.id === id)!
   // le point se pose au-dessus du nom de la pièce
   return [room.r[0] + room.r[2] / 2, room.r[1] + room.r[3] / 2 - 17]
@@ -60,9 +60,9 @@ const WALLS = [
   'M84 92 H222',
   'M262 92 H326',
   'M350 92 H384',
-  // cloison salles / avant (ouvertures : seuil 188–212)
-  'M16 176 H188',
-  'M212 176 H384',
+  // cloison salles / avant (ouvertures : seuil 163–187, vers la salle 2)
+  'M16 176 H163',
+  'M187 176 H384',
   // enfilade des salles (ouvertures 122–146)
   'M108 92 V122',
   'M108 146 V176',
@@ -84,7 +84,7 @@ const WALLS = [
 const SWINGS = [
   'M182 236 A18 18 0 0 1 200 218 M182 236 L182 218',
   'M218 236 A18 18 0 0 0 200 218 M218 236 L218 218',
-  'M188 176 A24 24 0 0 0 212 152 M188 176 L188 152',
+  'M163 176 A24 24 0 0 0 187 152 M163 176 L163 152',
   'M60 92 A24 24 0 0 0 84 116 M60 92 L60 116',
   'M350 92 A24 24 0 0 1 326 116 M350 92 L350 116',
 ]
@@ -152,7 +152,7 @@ export function PlanSvg({ room, onSelect, labels = true, className = '', title }
       </g>
       {labels && (
         <>
-          <text className="plan__street" x={200} y={262} textAnchor="middle">
+          <text className="plan__street" x={200} y={270} textAnchor="middle">
             Rue Barranquilla
           </text>
           <text className="plan__side" x={16} y={274}>

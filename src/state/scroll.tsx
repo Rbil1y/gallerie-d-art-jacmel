@@ -89,7 +89,16 @@ export function ScrollProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  // verrou compté : une surcouche qui sort pendant qu'une autre entre ne libère pas le défilement
+  const locks = useRef(0)
+  /** le trajet demandé pendant qu’une surcouche se referme : il part quand elle a rendu le défilement, qui l’annulerait */
+  const enAttente = useRef<[string | number, ScrollOpts] | null>(null)
+
   const scrollTo = useCallback((target: string | number, opts: ScrollOpts = {}) => {
+    if (locks.current > 0 && !opts.immediate) {
+      enAttente.current = [target, opts]
+      return
+    }
     const offset = opts.offset ?? -HEADER_OFFSET
     const lenis = lenisRef.current
     const el = typeof target === 'string' ? document.querySelector<HTMLElement>(target) : null
@@ -103,8 +112,6 @@ export function ScrollProvider({ children }: { children: ReactNode }) {
     window.scrollTo({ top, behavior: opts.immediate || reducedMotion() ? 'auto' : 'smooth' })
   }, [])
 
-  // verrou compté : une surcouche qui sort pendant qu'une autre entre ne libère pas le défilement
-  const locks = useRef(0)
   const lock = useCallback((on: boolean) => {
     locks.current = Math.max(0, locks.current + (on ? 1 : -1))
     const lenis = lenisRef.current
@@ -114,8 +121,11 @@ export function ScrollProvider({ children }: { children: ReactNode }) {
     } else {
       lenis?.start()
       document.documentElement.classList.remove('is-locked')
+      const t = enAttente.current
+      enAttente.current = null
+      if (t) scrollTo(...t)
     }
-  }, [])
+  }, [scrollTo])
 
   const value = useMemo(() => ({ scrollTo, lock }), [scrollTo, lock])
   return (

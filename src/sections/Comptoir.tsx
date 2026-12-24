@@ -67,7 +67,7 @@ export function Comptoir() {
           </SlatReveal>
           <p className="lead comptoir__lede">{ACCES.lede}</p>
           <p className={`comptoir__live ui ${light.open.open ? 'is-open' : ''}`}>
-            <span className="lamp" aria-hidden /> {light.open.label} <span className="muted">· il est {heure(light.now)} à Jacmel</span>
+            <span className="lamp" aria-hidden /> {light.open.label} <span className="muted">Il est {heure(light.now)} à Jacmel.</span>
           </p>
 
           <figure className="comptoir__photo">

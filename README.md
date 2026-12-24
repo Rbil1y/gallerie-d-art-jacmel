@@ -50,10 +50,22 @@ le seuil (`.passage` dans `src/styles/seuil.css`), puis reprend le défilement. 
 Les deux façades lisent leurs mesures dans `src/lib/facade.ts`. Changer une mesure de `persiennes.css` (porte, enseigne,
 lanternes, marches) demande de la reporter dans `src/maquette/facade.ts`, sinon le passage de l’une à l’autre se verra.
 
+## Derrière la porte : la marche le long du mur
+
+Passé la porte, l’écran reste en place et le défilement fait marcher le long d’un seul mur (`src/sections/Mur.tsx`,
+`src/styles/mur.css`) : le fer de Lasirèn dans l’axe de la porte, la maison, les quatre salles, la baie.
+
+- `src/lib/marche.ts` : du défilement à la place du visiteur (pas égal, ralenti devant chaque œuvre, recul selon sa taille).
+- `src/state/marche.tsx` : mesure le mur, écrit sa place à chaque image, ne garde peint que ce qui est proche, et pose les
+  ancres (`#salle-2`, `#piece-004`…) que vise la navigation.
+- Mouvement réduit, ou écran de moins de 520 px de haut : pas de marche, les mêmes pièces de haut en bas (`.mur--pose`).
+- Le fer détouré vient de `npm run detourage` (`src/assets/fer/`, versionné) : à relancer si `lasiren.jpg` change ; ses
+  retouches à la main sont en tête du script.
+
 ## Contenu
 
 - `src/content/artworks.ts` : les huit pièces, les quatre salles et leurs textes.
-- `src/content/site.ts` : adresse, exposition, manifeste, accès.
+- `src/content/site.ts` : adresse, exposition (sans date de fin, l’accrochage est permanent), manifeste, accès.
 - `src/lib/jacmel.ts` : horaires d’ouverture (et ce que l’en-tête en dit).
 - `src/lib/sun.ts` : position du soleil au-dessus de Jacmel (lumière, ombres, thème de nuit).
 

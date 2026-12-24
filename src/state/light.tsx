@@ -136,7 +136,6 @@ export function LightProvider({ children }: { children: ReactNode }) {
         setTimeout(() => root.classList.remove('theme-fade'), 1300)
       }
       root.dataset.theme = theme
-      root.style.colorScheme = night ? 'dark' : 'light'
       document.querySelector('meta[name="theme-color"]')?.setAttribute('content', night ? '#0E1430' : '#F9F8F5')
     }
     root.dataset.phase = phase

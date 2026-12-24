@@ -7,20 +7,21 @@ import { LightProvider } from './state/light'
 import { RouteProvider, useRoute } from './state/route'
 import { ScrollProvider, useScrollApi } from './state/scroll'
 import { ExpoProvider } from './state/expo'
+import { MarcheProvider } from './state/marche'
 import { SelectionProvider } from './state/selection'
 import { Header, Dock } from './components/Header'
 import { Viewer } from './components/Viewer'
 import { Reader } from './components/Reader'
+import { Registre } from './components/Registre'
 import { PlanOverlay, SelectionDrawer } from './components/Overlays'
 import { Seuil } from './sections/Seuil'
-import { Maison } from './sections/Maison'
-import { Exposition } from './sections/Exposition'
+import { Mur } from './sections/Mur'
 import { Ateliers } from './sections/Ateliers'
 import { Carnets } from './sections/Carnets'
 import { Comptoir } from './sections/Comptoir'
 import { Fermeture } from './sections/Fermeture'
 
-const SECTION_HASHES = ['maison', 'exposition', 'ateliers', 'carnets', 'comptoir', 'fermeture']
+const SECTION_HASHES = ['maison', 'exposition', 'salle-1', 'salle-2', 'salle-3', 'salle-4', 'ateliers', 'carnets', 'comptoir', 'fermeture']
 
 function Site() {
   const { route } = useRoute()
@@ -57,9 +58,8 @@ function Site() {
         <Header />
         <main id="main">
           <Seuil entered={entered} vers="maison">
-            <Maison />
+            <Mur />
           </Seuil>
-          <Exposition />
           <Ateliers />
           <Carnets />
           <Comptoir />
@@ -70,6 +70,7 @@ function Site() {
       <AnimatePresence>
         {route.kind === 'oeuvre' && <Viewer key="viewer" id={route.id} />}
         {route.kind === 'carnet' && <Reader key="reader" no={route.no} />}
+        {route.kind === 'prix' && <Registre key="prix" />}
         {route.kind === 'plan' && <PlanOverlay key="plan" />}
         {route.kind === 'selection' && <SelectionDrawer key="selection" />}
       </AnimatePresence>
@@ -84,7 +85,9 @@ export default function App() {
         <ScrollProvider>
           <ExpoProvider>
             <SelectionProvider>
-              <Site />
+              <MarcheProvider>
+                <Site />
+              </MarcheProvider>
             </SelectionProvider>
           </ExpoProvider>
         </ScrollProvider>

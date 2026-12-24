@@ -12,7 +12,7 @@ import { Frame } from './Icons'
 
 export const NAV: { label: string; room: Room; rooms: Room[] }[] = [
   { label: 'Exposition', room: 'salle-1', rooms: ['salle-1', 'salle-2', 'salle-3', 'salle-4'] },
-  { label: 'Registre', room: 'registre', rooms: ['registre'] },
+  { label: 'Liste des prix', room: 'registre', rooms: ['registre'] },
   { label: 'Ateliers', room: 'ateliers', rooms: ['ateliers'] },
   { label: 'Carnets', room: 'carnets', rooms: ['carnets'] },
   { label: 'Visiter', room: 'comptoir', rooms: ['comptoir'] },
@@ -140,7 +140,7 @@ export function Dock() {
   const { open } = useRoute()
   const { ids } = useSelection()
   const go = useGo()
-  const inExpo = room.startsWith('salle') || room === 'registre'
+  const inExpo = room.startsWith('salle')
   return (
     <nav className="dock ui" aria-label="Navigation rapide">
       <button type="button" className="dock__item press" onClick={() => open({ kind: 'plan' })}>

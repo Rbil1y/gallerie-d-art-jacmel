@@ -5,25 +5,20 @@ import { useScrollApi, type Room, type ScrollOpts } from './scroll'
 
 export function useGo() {
   const { scrollTo } = useScrollApi()
-  const { allerAuRegistre, allerAlAccrochage } = useExpo()
+  const { ouvrirLesPrix } = useExpo()
   return useCallback(
     (room: Room, opts?: ScrollOpts) => {
       switch (room) {
         case 'seuil':
           return scrollTo(0, opts)
-        case 'salle-1':
-        case 'salle-2':
-        case 'salle-3':
-        case 'salle-4':
-          return allerAlAccrochage(Number(room.slice(-1)), opts)
         case 'registre':
-          return allerAuRegistre()
+          return ouvrirLesPrix()
         case 'rue':
           return scrollTo('#fermeture', { ...opts, offset: 0 })
         default:
           return scrollTo(`#${room}`, opts)
       }
     },
-    [scrollTo, allerAuRegistre, allerAlAccrochage],
+    [scrollTo, ouvrirLesPrix],
   )
 }

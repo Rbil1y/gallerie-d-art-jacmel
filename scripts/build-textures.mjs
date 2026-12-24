@@ -236,3 +236,33 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" wid
 const palmes = join(OUT, 'palmes.webp')
 await sharp(Buffer.from(svg)).resize(1000, 1000).blur(2.4).webp({ quality: 38, alphaQuality: 46, effort: 6 }).toFile(palmes)
 console.log(`palmes.webp  1000px  ${((await stat(palmes)).size / 1024).toFixed(0)} Ko`)
+
+/** Carreaux de ciment, ceux des vieilles maisons de négoce : quatre carreaux forment une étoile, d’un ton à peine plus
+ *  soutenu que le fond. Le sol des salles (src/styles/mur.css), qui lui donne sa couleur. */
+const NC = 512
+const C = NC / 2
+const quart = `
+  <rect width="${C}" height="${C}" fill="#e6e1d6"/>
+  <path d="M0 0H${C * 0.5}A${C * 0.5} ${C * 0.5} 0 0 1 0 ${C * 0.5}Z" fill="#d6dad4"/>
+  <path d="M${C} ${C}H${C * 0.44}Q${C * 0.72} ${C * 0.72} ${C} ${C * 0.44}Z" fill="#d8cfbd"/>
+  <path d="M${C} ${C}L${C * 0.62} ${C * 0.62}L${C * 0.8} ${C}ZM${C} ${C}L${C * 0.62} ${C * 0.62}L${C} ${C * 0.8}Z" fill="#c2b7a3"/>
+  <path d="M0 0H${C * 0.24}A${C * 0.24} ${C * 0.24} 0 0 1 0 ${C * 0.24}Z" fill="#bcc7c2"/>
+  <rect x="1" y="1" width="${C - 2}" height="${C - 2}" fill="none" stroke="#b6ae9f" stroke-width="3"/>`
+const carreaux = `<svg xmlns="http://www.w3.org/2000/svg" width="${NC}" height="${NC}">
+  <g>${quart}</g><g transform="translate(${NC} 0) scale(-1 1)">${quart}</g>
+  <g transform="translate(0 ${NC}) scale(1 -1)">${quart}</g><g transform="translate(${NC} ${NC}) scale(-1 -1)">${quart}</g></svg>`
+const patine = Buffer.alloc(NC * NC * 3)
+{
+  const b = bruit(77)
+  for (let y = 0; y < NC; y++)
+    for (let x = 0; x < NC; x++) {
+      const v = 232 + 20 * fbm(b, x / NC, y / NC, 4, 4, 4) + 6 * fbm(b, x / NC, y / NC, 64, 64, 2)
+      patine.fill(Math.max(0, Math.min(255, v)), (y * NC + x) * 3, (y * NC + x) * 3 + 3)
+    }
+}
+const chCarreaux = join(OUT, 'carreaux.webp')
+await sharp(Buffer.from(carreaux))
+  .composite([{ input: await sharp(patine, { raw: { width: NC, height: NC, channels: 3 } }).png().toBuffer(), blend: 'multiply' }])
+  .webp({ quality: 72, effort: 6 })
+  .toFile(chCarreaux)
+console.log(`carreaux.webp  ${NC}px  ${((await stat(chCarreaux)).size / 1024).toFixed(0)} Ko`)

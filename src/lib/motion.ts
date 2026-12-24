@@ -64,27 +64,18 @@ export function bezier(x1: number, y1: number, x2: number, y2: number) {
   }
 }
 
-export type Trajet = { duration: number; easing: (t: number) => number }
-
 /**
- * Un trajet qui passe par des étapes : [seconde, part du chemin]. La vitesse ne casse jamais à une étape et l’on ne recule
- * jamais (interpolation cubique monotone) ; départ et arrivée en douceur.
+ * La courbe qui passe par des points [t, v], v croissant : la vitesse n’y casse jamais, et l’on ne recule jamais
+ * (interpolation cubique monotone). Départ et arrivée en douceur.
  */
-export function parcours(etapes: [number, number][]): Trajet {
-  // une étape déjà passée, ou qui ferait revenir en arrière, ne compte pas
-  const pts: [number, number][] = []
-  for (const [t, v] of etapes) {
-    const der = pts[pts.length - 1]
-    if (!der) pts.push([t, 0])
-    else if (t > der[0] && v > der[1] && v < 1) pts.push([t, v])
-  }
-  pts.push([Math.max(etapes[etapes.length - 1][0], pts[pts.length - 1][0] + 0.1), 1])
+export function courbe(pts: [number, number][]): (t: number) => number {
   const n = pts.length
+  if (n < 2) return () => pts[0]?.[1] ?? 0
   const pente = pts.slice(1).map(([t, v], i) => (v - pts[i][1]) / (t - pts[i][0]))
-  const tan = pts.map((_, i) => (i === 0 || i === n - 1 ? 0 : (2 * pente[i - 1] * pente[i]) / (pente[i - 1] + pente[i])))
-  const duration = pts[n - 1][0] - pts[0][0]
-  const easing = (u: number) => {
-    const t = pts[0][0] + Math.min(1, Math.max(0, u)) * duration
+  const tan = pts.map((_, i) => (i === 0 || i === n - 1 || pente[i - 1] + pente[i] === 0 ? 0 : (2 * pente[i - 1] * pente[i]) / (pente[i - 1] + pente[i])))
+  return t => {
+    if (t <= pts[0][0]) return pts[0][1]
+    if (t >= pts[n - 1][0]) return pts[n - 1][1]
     let i = 0
     while (i < n - 2 && t > pts[i + 1][0]) i++
     const [t0, v0] = pts[i]
@@ -95,7 +86,23 @@ export function parcours(etapes: [number, number][]): Trajet {
     const x3 = x2 * x
     return (2 * x3 - 3 * x2 + 1) * v0 + (x3 - 2 * x2 + x) * h * tan[i] + (3 * x2 - 2 * x3) * v1 + (x3 - x2) * h * tan[i + 1]
   }
-  return { duration, easing }
+}
+
+export type Trajet = { duration: number; easing: (t: number) => number }
+
+/** Un trajet qui passe par des étapes : [seconde, part du chemin]. */
+export function parcours(etapes: [number, number][]): Trajet {
+  // une étape déjà passée, ou qui ferait revenir en arrière, ne compte pas
+  const pts: [number, number][] = []
+  for (const [t, v] of etapes) {
+    const der = pts[pts.length - 1]
+    if (!der) pts.push([t, 0])
+    else if (t > der[0] && v > der[1] && v < 1) pts.push([t, v])
+  }
+  pts.push([Math.max(etapes[etapes.length - 1][0], pts[pts.length - 1][0] + 0.1), 1])
+  const duration = pts[pts.length - 1][0] - pts[0][0]
+  const f = courbe(pts)
+  return { duration, easing: u => f(pts[0][0] + Math.min(1, Math.max(0, u)) * duration) }
 }
 
 /**

@@ -20,7 +20,8 @@
 .passage::after {
   content: '';
   display: block;
-  height: var(--pas);
+  /* le seuil, puis la marche le long du mur (state/marche.tsx) : tout ce temps, l’écran reste collé à la maison */
+  height: calc(var(--pas) + var(--marche, 0px));
 }
 .passage__dedans {
   position: sticky;
@@ -139,10 +140,13 @@
   grid-row: 1;
   justify-self: end;
 }
+/* l’italique dépasse de sa boîte : le masque de nuit couperait net la goutte du « r » */
 .seuil__mot--mer {
   grid-column: 3;
   grid-row: 1;
   justify-self: start;
+  padding-right: 0.2em;
+  margin-right: -0.2em;
 }
 .seuil__mot--mer i {
   font-weight: 270;

@@ -1,0 +1,702 @@
+/* ============================================================
+   Derrière la porte : un seul mur, de la terre à la mer.
+   .mur--marche : l’écran reste en place, le mur glisse (state/marche.tsx écrit sa transformation).
+   .mur--pose   : mouvement réduit ou écran très bas ; les mêmes pièces, de haut en bas.
+   Mesures : --sol, la ligne où le mur touche le sol ; --regard, la hauteur des yeux ; --k, un centimètre d’œuvre.
+   ============================================================ */
+
+.mur {
+  --regard: 46svh;
+  --sol: 87svh;
+  --k: min(0.6svh, calc((100vw - 2 * var(--gutter)) / 129));
+  --marge: clamp(56px, 11vw, 190px);
+  --mur-ombre: #e9e6e1;
+  position: relative;
+  color: var(--ink);
+}
+@media (max-aspect-ratio: 1 / 1) {
+  .mur {
+    --regard: 43svh;
+    --sol: 84svh;
+    --marge: 13vw;
+  }
+}
+
+/* ---------- la marche ---------- */
+.mur--marche {
+  height: 100lvh;
+  overflow: clip;
+  perspective: 190svh;
+  perspective-origin: 50% var(--regard);
+  touch-action: pan-y;
+}
+.mur--marche .mur__monde {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: max-content;
+  transform-style: preserve-3d;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.mur--marche .mur__piste {
+  position: relative;
+  display: flex;
+  height: 100%;
+}
+.mur--marche .pan {
+  /* une couche chacun : la marche n’en garde que deux ou trois en mémoire */
+  will-change: transform;
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--marge);
+  height: calc(var(--regard) * 2);
+  padding-inline: var(--marge);
+}
+
+/* le mur : du plafond, hors de vue, jusqu’au sol ; en bas, sa plinthe */
+.mur--marche .pan:not(.pan--mer)::before {
+  content: '';
+  position: absolute;
+  z-index: 0;
+  inset: -50svh -1px auto 0;
+  height: calc(50svh + var(--sol));
+  background:
+    linear-gradient(0deg, var(--plinthe-bas) 0, var(--plinthe) 0.35svh, var(--plinthe) 2.9svh, var(--plinthe-arete) 2.9svh, var(--plinthe-arete) 3.1svh, transparent 3.1svh),
+    linear-gradient(0deg, rgb(var(--pied) / 0.1), transparent 34svh),
+    var(--wall);
+  --plinthe: color-mix(in oklab, var(--wall) 95%, #6b5d48);
+  --plinthe-bas: color-mix(in oklab, var(--wall) 74%, #2c2418);
+  --plinthe-arete: color-mix(in oklab, var(--wall) 86%, #4a3f2e);
+  --pied: 92 74 48;
+}
+[data-theme='nuit'] .mur--marche .pan:not(.pan--mer)::before,
+.mur--marche .pan[data-obscur]::before {
+  --plinthe: color-mix(in oklab, var(--wall) 90%, #7c86b8);
+  --plinthe-bas: color-mix(in oklab, var(--wall) 60%, #000);
+  --plinthe-arete: color-mix(in oklab, var(--wall) 82%, #9aa4d6);
+  --pied: 0 0 0;
+}
+.pan > * {
+  position: relative;
+  z-index: 1;
+}
+.mur--marche .pan[data-obscur] {
+  color: var(--ink);
+}
+
+/* le sol : une bande de carreaux, articulée au pied du mur et tournée vers nous. Elle nous suit (state/marche.tsx) ; ses
+   carreaux se comptent depuis son bord droit, qui s’arrête devant la baie, un peu après le mur (padding-right). */
+.mur__sol,
+.mur__sol-noir {
+  position: absolute;
+  top: var(--sol);
+  left: 0;
+  height: 118svh;
+  transform-origin: 50% 0;
+  transform: rotateX(90deg);
+}
+.mur__sol {
+  width: 330vw;
+  padding-right: 6svh;
+  background:
+    linear-gradient(180deg, rgb(40 30 18 / 0.42), rgb(40 30 18 / 0.06) 16svh, transparent 40svh),
+    linear-gradient(var(--sol-voile) 0 0),
+    url('../assets/textures/carreaux.webp') 100% 0 / 21svh;
+  --sol-voile: rgb(244 240 231 / 0.42);
+}
+[data-theme='nuit'] .mur__sol {
+  --sol-voile: rgb(13 18 44 / 0.86);
+}
+/* dans la salle noire, les lampes n’éclairent pas le sol */
+.mur__sol-noir {
+  background: rgb(7 8 18 / 0.88);
+}
+
+/* un retour de mur entre deux salles : son épaisseur et ses deux faces */
+.retour {
+  --saillie: 24svh;
+  --epais: 5svh;
+  position: absolute;
+  top: -50svh;
+  left: 0;
+  width: var(--epais);
+  height: calc(50svh + var(--sol));
+  margin-left: calc(var(--epais) / -2);
+  transform-style: preserve-3d;
+}
+.retour > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.retour__face {
+  left: 0;
+  width: 100%;
+  transform: translateZ(var(--saillie));
+  background: linear-gradient(90deg, color-mix(in oklab, var(--wall) 97%, #fff), color-mix(in oklab, var(--wall) 94%, #57492f));
+}
+.retour__cote {
+  width: var(--saillie);
+  transform-origin: 0 50%;
+  transform: rotateY(-90deg);
+  background: linear-gradient(90deg, color-mix(in oklab, var(--cote, var(--wall)) 80%, #3b3122), color-mix(in oklab, var(--cote, var(--wall)) 92%, #57492f));
+}
+.retour__cote--g {
+  left: 0;
+}
+.retour__cote--d {
+  left: 100%;
+}
+[data-theme='nuit'] .retour__face {
+  background: linear-gradient(90deg, color-mix(in oklab, var(--wall) 90%, #7c86b8), color-mix(in oklab, var(--wall) 95%, #7c86b8));
+}
+[data-theme='nuit'] .retour__cote {
+  background: linear-gradient(90deg, color-mix(in oklab, var(--cote, var(--wall)) 70%, #000), color-mix(in oklab, var(--cote, var(--wall)) 94%, #7c86b8));
+}
+[data-retour='mer'] {
+  margin-left: calc(var(--epais) * -1);
+}
+[data-retour='salle-2'] .retour__cote--d,
+[data-retour='salle-3'] .retour__cote--g {
+  --cote: #0a0c1a;
+}
+
+/* ---------- l’entrée : le fer dans l’axe de la porte ---------- */
+.mur--marche .pan--entree {
+  width: 100vw;
+  padding: 0;
+  gap: 0;
+}
+.fer {
+  --fer-h: min(76svh, 62vw);
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: calc(var(--fer-h) * 1.4997);
+  height: var(--fer-h);
+  transform: translateX(-50%);
+}
+.mur--marche .fer {
+  top: calc(var(--sol) - var(--fer-h));
+  bottom: auto;
+}
+.fer img {
+  position: absolute;
+  max-width: none;
+}
+.fer__piece {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* l’ombre a 40 px de marge sur 640 (scripts/build-detourage.mjs) ; elle s’écarte du fer selon la place du soleil */
+.fer__ombre {
+  left: -6.25%;
+  bottom: 0;
+  width: 112.5%;
+  height: auto;
+  transform-origin: 50% 100%;
+  transform: translate3d(calc(var(--shadow-x) * 1.5), 0, 0) scaleY(calc(1 - var(--sun-day) * 0.035));
+  opacity: calc(0.16 + var(--sun-day) * 0.2);
+}
+.fer__lueur {
+  position: absolute;
+  inset: -34% -22% 0;
+  background: radial-gradient(ellipse 50% 58% at 50% 46%, #c98a45 0%, #8d5a3f 26%, #4c3950 52%, transparent 100%);
+  opacity: 0;
+}
+[data-theme='nuit'] .fer__lueur {
+  opacity: 0.8;
+}
+[data-theme='nuit'] .fer__piece {
+  filter: brightness(1.12) sepia(0.18) saturate(1.2);
+}
+[data-theme='nuit'] .fer__ombre {
+  opacity: 0.62;
+  transform: scale(1.02);
+}
+@media (max-aspect-ratio: 1 / 1) {
+  .fer {
+    --fer-h: 47svh;
+  }
+  .mur--marche .pan--entree {
+    width: 142vw;
+  }
+  .mur--marche .fer {
+    left: 50vw;
+  }
+}
+
+/* ---------- la maison ---------- */
+.bloc {
+  flex: none;
+}
+.bloc--manifeste {
+  width: min(118svh, 100vw - 2 * var(--gutter));
+}
+.manifeste {
+  margin-top: 2.6svh;
+  font-size: clamp(1.7rem, min(7svh, 6.9vw), 5.2rem);
+  font-weight: 290;
+  font-variation-settings: 'opsz' 66;
+  line-height: 1.09;
+  letter-spacing: -0.018em;
+}
+.bloc--archive {
+  display: flex;
+  align-items: flex-end;
+  gap: clamp(24px, 5svh, 64px);
+}
+.archive {
+  width: min(58svh, 100vw - 2 * var(--gutter));
+}
+.archive__cadre {
+  position: relative;
+  display: block;
+}
+.archive__cadre .pic {
+  z-index: 1;
+  filter: sepia(0.12);
+  box-shadow:
+    var(--shadow-x) var(--shadow-y) var(--shadow-blur) rgb(12 9 6 / var(--shadow-alpha)),
+    0 1px 2px rgb(12 9 6 / 0.16);
+}
+.archive figcaption {
+  margin-top: 14px;
+}
+.archive__suite {
+  display: grid;
+  gap: 26px;
+  width: min(34svh, 100vw - 2 * var(--gutter));
+  min-width: 230px;
+}
+.faits {
+  display: grid;
+  border-top: 1px solid var(--hair-2);
+}
+.faits div {
+  display: grid;
+  gap: 2px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--hair);
+}
+.faits dd {
+  font-size: 1.08rem;
+  line-height: 1.3;
+}
+.ville-lumiere {
+  color: var(--ink-2);
+  font-style: italic;
+  line-height: 1.45;
+}
+
+/* ---------- l’introduction ---------- */
+.bloc--intro {
+  display: grid;
+  justify-items: start;
+  gap: 2.4svh;
+  width: min(92svh, 100vw - 2 * var(--gutter));
+}
+.intro__titre {
+  font-size: clamp(2.7rem, min(14svh, 12.4vw), 9.6rem);
+  font-weight: 280;
+  font-variation-settings: 'opsz' 72;
+  line-height: 0.92;
+  letter-spacing: -0.03em;
+}
+.intro__titre i {
+  display: block;
+}
+.bloc--intro .lead {
+  max-width: 38ch;
+}
+.bloc--intro .btn {
+  margin-top: 0.6svh;
+}
+
+/* ---------- les salles ---------- */
+.bloc--salle {
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--gutter));
+}
+/* le numéro de la salle, en émail, comme ceux des maisons de la rue */
+.numero {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 4px;
+  font-family: var(--font-ui);
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1;
+  color: #f3efe4;
+  background:
+    linear-gradient(160deg, rgb(255 255 255 / 0.22), transparent 38%),
+    #1d2a5e;
+  box-shadow:
+    inset 0 0 0 2px #f3efe4,
+    inset 0 0 0 3.4px rgb(0 0 0 / 0.32),
+    calc(var(--shadow-x) * 0.16) calc(var(--shadow-y) * 0.2) 5px rgb(12 9 6 / 0.3);
+  font-variant-numeric: lining-nums;
+}
+.salle__nom {
+  margin: 3.4svh 0 2.6svh -0.02em;
+  font-size: clamp(4.4rem, min(27svh, 25vw), 19rem);
+  font-style: italic;
+  font-weight: 250;
+  font-variation-settings: 'opsz' 72;
+  line-height: 0.86;
+  letter-spacing: -0.04em;
+  padding-right: 0.1em;
+}
+.salle__texte {
+  max-width: 40ch;
+  color: var(--ink-2);
+  font-size: clamp(1.08rem, 2.3svh, 1.4rem);
+  line-height: 1.48;
+}
+.grand-doc {
+  flex: none;
+  width: min(47svh, 100vw - 2 * var(--gutter));
+}
+.grand-doc .pic {
+  width: 100%;
+}
+.grand-doc figcaption {
+  margin-top: 12px;
+}
+
+/* une œuvre et son cartel, au pied, à droite, comme au musée */
+.mur .hung {
+  flex: none;
+}
+.mur .hung__hit {
+  width: calc(var(--w) * var(--k));
+}
+.mur--marche .hung {
+  display: flex;
+  align-items: flex-end;
+  gap: 26px;
+}
+.mur--marche .hung__caption {
+  width: 214px;
+  padding: 0;
+}
+@media (max-aspect-ratio: 1 / 1) {
+  .mur--marche .hung {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 18px;
+  }
+  /* au téléphone, une petite pièce resterait un timbre : on s’en approche */
+  .mur .hung__hit {
+    width: max(calc(var(--w) * var(--k)), 48vw);
+  }
+  .mur--marche .hung__caption {
+    width: 240px;
+  }
+}
+
+/* la salle Lumière : son mur est à l’ombre, pour que le soleil s’y voie */
+.mur--marche .pan--3::before {
+  --wall: var(--mur-ombre);
+}
+[data-theme='nuit'] .mur {
+  --mur-ombre: #0c1230;
+}
+.pan > .pan__fenetre {
+  position: absolute;
+  z-index: 0;
+  inset: 0 0 auto;
+  height: var(--sol);
+  overflow: hidden;
+}
+.pan__fenetre .daylight__patch {
+  left: 26%;
+  width: 58%;
+  max-width: none;
+  top: -8%;
+  height: 128%;
+  --light-stretch: 1;
+}
+[data-theme='nuit'] .pan__fenetre--lune .daylight {
+  opacity: 1;
+}
+
+/* ---------- la baie ---------- */
+.mur__baie {
+  position: absolute;
+  inset: 0 -4%;
+  visibility: hidden;
+}
+.mur__baie .pic {
+  width: 100%;
+  height: 100%;
+}
+.mur__baie .pic img {
+  object-fit: cover;
+}
+/* le ciel, éclairci sous les mots */
+.mur__baie::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgb(238 244 246 / 0.55), transparent 52%);
+}
+[data-theme='nuit'] .mur__baie .pic img {
+  filter: brightness(0.62) saturate(0.7);
+}
+[data-theme='nuit'] .mur__baie::after {
+  background:
+    radial-gradient(ellipse 15% 17% at 61% 100%, rgb(206 220 255 / 0.62), rgb(170 190 250 / 0.2) 52%, transparent 100%),
+    linear-gradient(180deg, rgb(9 14 42 / 0.86), rgb(12 20 58 / 0.62) 60%, rgb(8 14 40 / 0.72));
+}
+.mur--marche .pan--mer {
+  width: 100vw;
+  justify-content: center;
+}
+.bloc--mer {
+  display: grid;
+  justify-items: center;
+  gap: 4svh;
+  text-align: center;
+  transform: translateY(-17svh);
+}
+.mer__titre {
+  font-size: clamp(3.2rem, min(16svh, 13.6vw), 11rem);
+  font-weight: 270;
+  font-variation-settings: 'opsz' 72;
+  line-height: 0.9;
+  letter-spacing: -0.035em;
+}
+.mer__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+.mer__actions .btn--ghost {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+@media (max-aspect-ratio: 1 / 1) {
+  .mur--marche .pan--mer {
+    padding-inline: var(--gutter);
+  }
+  .mer__titre {
+    font-size: min(18.5vw, 11rem);
+  }
+  .mer__titre i {
+    display: block;
+  }
+  .bloc--mer {
+    transform: translateY(-14svh);
+  }
+}
+
+/* ---------- la ligne : le mur en petit ---------- */
+.ligne {
+  position: absolute;
+  z-index: 20;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  height: 52px;
+  padding-inline: var(--gutter);
+  opacity: 0;
+  visibility: hidden;
+  /* presque opaque, sans verre dépoli : flouter ce mur uni ne se verrait pas, et coûterait à chaque pas */
+  background: color-mix(in oklab, var(--wall) 95%, transparent);
+  box-shadow: 0 1px 0 var(--hair);
+  transition:
+    top 0.45s var(--settle),
+    opacity 0.4s,
+    visibility 0.4s,
+    background-color 0.5s;
+}
+.ligne[data-la] {
+  opacity: 1;
+  visibility: visible;
+}
+html:has(.hdr:not(.is-hidden)) .ligne {
+  top: var(--header-h);
+}
+.ligne__bout {
+  flex: none;
+  color: var(--ink-2);
+}
+.ligne__fil {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  cursor: pointer;
+  touch-action: none;
+  background: linear-gradient(var(--hair-2) 0 0) 0 32px / 100% 1px no-repeat;
+}
+.ligne__salle {
+  position: absolute;
+  top: 7px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.ligne__oeuvre {
+  position: absolute;
+  top: 24px;
+  width: 11px;
+  height: 17px;
+  margin-left: -5.5px;
+  border-radius: 1px;
+  background: var(--wall);
+  box-shadow: inset 0 0 0 1.5px var(--ink-3);
+  transition:
+    background-color 0.25s,
+    box-shadow 0.25s;
+}
+.ligne__oeuvre::before {
+  content: '';
+  position: absolute;
+  inset: -14px -10px;
+}
+.ligne__oeuvre:hover {
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.ligne__oeuvre.is-ici {
+  background: var(--ink);
+  box-shadow: none;
+}
+.ligne__vous {
+  position: absolute;
+  left: 0;
+  top: 32px;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.ligne__vous::after {
+  content: '';
+  position: absolute;
+  left: -6px;
+  top: -6px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--rouge);
+  box-shadow: 0 0 0 2px var(--wall);
+}
+@media (max-width: 760px) {
+  .ligne {
+    gap: 14px;
+    height: 46px;
+  }
+  .ligne__salle {
+    display: none;
+  }
+  .ligne__fil {
+    background-position: 0 23px;
+  }
+  .ligne__oeuvre {
+    width: 8px;
+    margin-left: -4px;
+    top: 15px;
+  }
+  .ligne__vous {
+    top: 23px;
+  }
+}
+
+/* ---------- sans la marche : les mêmes pièces, de haut en bas ---------- */
+.mur--pose .pan {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: clamp(48px, 7vw, 96px);
+  padding: clamp(96px, 11vw, 170px) var(--gutter) clamp(88px, 10vw, 150px);
+  background: var(--wall);
+  scroll-margin-top: 0;
+}
+.mur--pose .pan + .pan:not(.pan--intro)::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: var(--hair);
+}
+.mur--pose .pan--entree {
+  min-height: 100svh;
+  padding: 0;
+  overflow: hidden;
+  border-bottom: 1.2svh solid color-mix(in oklab, var(--wall) 88%, #6b5d48);
+}
+.mur--pose .pan--3 {
+  background: var(--mur-ombre);
+}
+.mur--pose .bloc--manifeste,
+.mur--pose .bloc--intro,
+.mur--pose .bloc--salle {
+  justify-self: start;
+}
+@media (min-aspect-ratio: 1 / 1) {
+  .mur--pose .pan--salle {
+    grid-template-columns: repeat(2, auto);
+    justify-content: space-evenly;
+    align-items: center;
+  }
+  .mur--pose .bloc--salle {
+    grid-column: 1 / -1;
+  }
+  .mur--pose .grand-doc {
+    grid-column: 1 / -1;
+    justify-self: end;
+    margin-top: -44svh;
+  }
+}
+/* sans recul (lib/marche), la plus large doit tenir dans l’écran */
+.mur--pose .hung__hit {
+  max-width: calc(100vw - 2 * var(--gutter));
+}
+.mur--pose .pan > .pan__fenetre {
+  height: 100%;
+}
+.mur--pose .pan--mer {
+  min-height: 100svh;
+  align-content: center;
+  overflow: hidden;
+}
+.mur--pose .mur__baie {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  visibility: visible;
+}
+
+/* ---------- la liste des prix, la feuille du comptoir ---------- */
+.prix {
+  position: absolute;
+  inset: clamp(28px, 7svh, 76px) 0 0;
+  overflow: auto;
+  max-width: 1240px;
+  margin-inline: auto;
+  padding: 0 clamp(18px, 3.4vw, 56px);
+  border-radius: 6px 6px 0 0;
+  background: var(--wall);
+  box-shadow: 0 -30px 80px rgb(0 0 0 / 0.24);
+  overscroll-behavior: contain;
+}
+.prix__haut {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 76px;
+  background: var(--wall);
+}

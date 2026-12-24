@@ -191,15 +191,18 @@
 .hung__hit:focus-visible .hung__glow {
   opacity: 0.9;
 }
-[data-theme='nuit'] .hung__glow {
+:is([data-theme='nuit'], [data-obscur]) .hung__glow {
+  /* la flaque de lumière de la lampe, sur le mur, derrière l’œuvre : ambre, puis prune, puis la nuit. (Une lumière jaune
+     mêlée à l’indigo ne donnait qu’un voile gris-brun.) */
+  z-index: 0;
+  opacity: 0.78;
+  mix-blend-mode: normal;
+  background: radial-gradient(closest-side, #c08246 0%, rgb(141 88 66 / 0.72) 28%, rgb(84 60 88 / 0.42) 58%, transparent 100%);
+}
+:is([data-theme='nuit'], [data-obscur]) .hung__hit:hover .hung__glow {
   opacity: 1;
-  mix-blend-mode: screen;
-  background: radial-gradient(closest-side, rgb(255 210 140 / 0.36), rgb(255 210 140 / 0.12) 48%, transparent 100%);
 }
-[data-theme='nuit'] .hung__hit:hover .hung__glow {
-  background: radial-gradient(closest-side, rgb(255 210 140 / 0.48), rgb(255 210 140 / 0.16) 48%, transparent 100%);
-}
-[data-theme='nuit'] .hung__frame img {
+:is([data-theme='nuit'], [data-obscur]) .hung__frame img {
   filter: brightness(0.88) saturate(0.96);
 }
 .hung__caption {

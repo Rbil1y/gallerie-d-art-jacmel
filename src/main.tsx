@@ -11,6 +11,7 @@ import './styles/persiennes.css'
 import './styles/chrome.css'
 import './styles/sections.css'
 import './styles/seuil.css'
+import './styles/mur.css'
 import './styles/overlays.css'
 import App from './App'
 

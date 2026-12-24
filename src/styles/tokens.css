@@ -11,6 +11,7 @@
 }
 
 :root {
+  color-scheme: light;
   --font-voice: 'Newsreader Variable', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
   --font-ui: 'Hanken Grotesk Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-sign: 'Besley Variable', 'Rockwell', Georgia, serif;
@@ -83,7 +84,9 @@
   --dock-h: 0px;
 }
 
-:root[data-theme='nuit'] {
+:root[data-theme='nuit'],
+[data-obscur] {
+  color-scheme: dark;
   --wall: #0e1430;
   --wall-shade: #0b1029;
   --wall-terre: #12152e;
@@ -101,6 +104,14 @@
   --persienne: #24706b;
   --persienne-hi: #2f8580;
   --persienne-lo: #123f3c;
+}
+
+/* la salle noire, de jour comme de nuit : ses murs, et ce qui flotte dessus pendant qu’on y est */
+[data-obscur] {
+  --wall: #0a0c1a;
+  --wall-shade: #070814;
+  --glass: rgb(10 12 26 / 0.72);
+  color: var(--ink);
 }
 
 @media (max-width: 760px) {

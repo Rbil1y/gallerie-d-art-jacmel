@@ -106,11 +106,12 @@ export function ligneDuJour(ms: number) {
   return LIGNES_HORAIRES.findIndex(l => l.jours.includes(wd))
 }
 
-/** État de l’exposition par rapport à ses dates (jour de Jacmel, AAAA-MM-JJ). */
-export function etatExposition(ms: number, debut: string, fin: string): 'à venir' | 'en cours' | 'terminée' {
+/** État de l’exposition par rapport à ses dates (jour de Jacmel, AAAA-MM-JJ). Sans date de fin, l’accrochage est permanent. */
+export function etatExposition(ms: number, debut: string, fin?: string): 'à venir' | 'en cours' | 'permanente' | 'terminée' {
   const { y, m, d } = jacmelTime(ms)
   const today = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
   if (today < debut) return 'à venir'
+  if (!fin) return 'permanente'
   if (today > fin) return 'terminée'
   return 'en cours'
 }

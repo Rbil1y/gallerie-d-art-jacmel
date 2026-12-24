@@ -28,7 +28,11 @@ export type Salle = {
   cote: 'Terre' | 'Mer' | null
   texte: string
   /** photographie documentaire accrochée près du texte de salle */
-  document?: { image: string; legende: string }
+  document?: { image: string; legende: string; alt: string }
+  /** la salle noire, éclairée par ses seules lampes */
+  obscure?: boolean
+  /** le soleil y entre par les persiennes ; la nuit, la lune */
+  fenetre?: boolean
 }
 
 export const SALLES: Salle[] = [
@@ -43,12 +47,14 @@ export const SALLES: Salle[] = [
     nom: 'Rite',
     cote: null,
     texte: fr('Au kanaval, on ne porte pas un masque : on le prête à quelqu’un d’autre pour une journée. Ces pièces ont défilé, dansé, transpiré. Elles se reposent.'),
-    document: { image: 'kanaval-visage', legende: 'Kanaval de Jacmel, février 2014.' },
+    document: { image: 'kanaval-visage', legende: 'Kanaval de Jacmel, février 2014.', alt: 'Un homme au visage peint de blanc, d’ocre, de rouge et de bleu, au kanaval de Jacmel.' },
+    obscure: true,
   },
   {
     no: 3,
     nom: 'Lumière',
     cote: null,
+    fenetre: true,
     texte: fr('La lumière de Jacmel change de matière avant de changer de couleur : du lait à six heures, du verre à midi, du cuivre à cinq. Deux peintres l’ont prise au mot.'),
   },
   {

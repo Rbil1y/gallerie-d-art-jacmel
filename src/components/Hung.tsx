@@ -18,23 +18,29 @@ type Props = {
   className?: string
   cartel?: boolean
   style?: CSSProperties
+  /** poser ici l’ancre de l’œuvre (piece-004) */
+  ancre?: boolean
+  /** la marche s’arrête devant, à cette échelle (lib/marche) */
+  arret?: number
+  tot?: boolean
 }
 
-export function Hung({ a, source, sizes, priority, hero, className = '', cartel = true, style }: Props) {
+export function Hung({ a, source, sizes, priority, hero, className = '', cartel = true, style, ancre, arret, tot }: Props) {
   const openArtwork = useOpenArtwork()
   const m = image(a.image)
   return (
     <figure
       className={`hung ${className}`}
       data-id={a.id}
-      id={source === 'walk' ? `piece-${a.id}` : undefined}
+      id={ancre ? `piece-${a.id}` : undefined}
+      data-arret={arret}
       style={{ '--w': a.lCm, '--h': a.hCm, '--ratio': m.ratio, ...style } as CSSProperties}
     >
       <button type="button" className="hung__hit" onClick={() => openArtwork(a.id, source)} aria-label={`Regarder « ${a.titre} » de ${a.artiste}`}>
         <PictureLamp className="hung__lamp" />
         <span className="hung__glow" aria-hidden />
         <motion.span className="hung__frame" layoutId={layoutIdFor(a.id, source)} transition={{ type: 'spring', bounce: 0, duration: 0.55 }}>
-          <Picture slug={a.image} alt={`${a.titre}, ${a.artiste}, ${a.annee}`} sizes={sizes} fit="contain" priority={priority} hero={hero} />
+          <Picture slug={a.image} alt={`${a.titre}, ${a.artiste}, ${a.annee}`} sizes={sizes} fit="contain" priority={priority} hero={hero} tot={tot} />
         </motion.span>
       </button>
       {cartel && (

@@ -15,8 +15,9 @@ export const MAISON = {
 export const EXPO = {
   titre: 'Terre / Mer',
   debut: '2026-10-12',
-  fin: '2026-11-30',
-  dates: '12 octobre — 30 novembre 2026',
+  /** accrochage permanent. Pour une exposition datée : mettre ici son dernier jour (AAAA-MM-JJ), et ses dates ci-dessous. */
+  fin: undefined as string | undefined,
+  dates: 'Depuis le 12 octobre 2026',
   dek: fr('Huit pièces, de la tôle martelée à la marée basse.'),
   texte: fr(
     'Huit pièces accrochées en une seule ligne, du fer martelé à la marée basse. Terre à gauche, mer à droite : on traverse la maison comme on descend la rue du Commerce, jusqu’à l’eau.',

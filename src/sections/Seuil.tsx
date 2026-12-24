@@ -15,6 +15,7 @@ import { EXPO, MAISON } from '../content/site'
 import MAQUETTE from '../content/maquette.gen.json'
 import { useLight, variablesLumiere } from '../state/light'
 import { useGo } from '../state/navigate'
+import { ReperesMarche, useMarche } from '../state/marche'
 import type { Room } from '../state/scroll'
 import { appareilModeste, finePointer, mobile, parcours, reducedMotion } from '../lib/motion'
 import { etatExposition, heure } from '../lib/jacmel'
@@ -96,8 +97,9 @@ type Props = {
 export function Seuil({ entered, vers, children }: Props) {
   const light = useLight()
   const go = useGo()
+  const { active: marche, reculer, reperes } = useMarche()
   const etat = etatExposition(light.now, EXPO.debut, EXPO.fin)
-  const kicker = etat === 'à venir' ? 'Exposition à venir' : etat === 'en cours' ? 'Exposition en cours' : 'Exposition passée'
+  const kicker = { 'à venir': 'Exposition à venir', 'en cours': 'Exposition en cours', permanente: 'Accrochage permanent', terminée: 'Exposition passée' }[etat]
 
   // mouvement réduit : ni 3D, ni descente, des fondus
   const [fixe] = useState(reducedMotion)
@@ -209,7 +211,10 @@ export function Seuil({ entered, vers, children }: Props) {
    *  presque partie : le texte se lirait au travers de son mur. */
   const montrerPiece = () => {
     const v = vif.current
-    const lisible = !calme && v.amorcee && (v.entree >= 1 || v.ouverte) ? v.lisible : smooth(LECTURE, P.libre, v.p)
+    const porte = !calme && v.amorcee && (v.entree >= 1 || v.ouverte)
+    // La marche commence dans une vraie pièce, sans rien à lire : on la voit dès que les lames s’entrouvrent. Un texte,
+    // haché en tranches, ne serait que du bruit : il attend les battants.
+    const lisible = !porte ? smooth(LECTURE, P.libre, v.p) : marche ? clamp(anim.current.u / 0.1) : v.lisible
     ecrire(piece.current, 'opacity', lisible < 1 ? opacite(Math.max(0.003, lisible)) : '')
   }
 
@@ -248,7 +253,7 @@ export function Seuil({ entered, vers, children }: Props) {
     // devant la porte, l’écran est à elle
     ecarterEntete(v.apparition * v.entree > 0.3 && v.p < P.libre)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fixe, calme])
+  }, [fixe, calme, marche])
 
   // ---------- la façade du DOM ----------
   function placer(ou: string) {
@@ -424,18 +429,22 @@ export function Seuil({ entered, vers, children }: Props) {
     v.lisible = lisible
     ambiance(v.porte, v.arrivee, v.figee.lumiere.jour, g)
     // le mur de la pièce est plus loin que la porte : il grandit moins vite qu’elle, et l’on avance vers lui
-    ecrire(piece.current, 'transform', taille < 0.9999 ? `scale(${taille.toFixed(4)})` : '')
+    if (marche) reculer(taille)
+    else ecrire(piece.current, 'transform', taille < 0.9999 ? `scale(${taille.toFixed(4)})` : '')
     // une couche à elle tant qu’on n’y est pas : sinon son texte et sa photographie seraient redessinés à chaque image
-    ecrire(piece.current, 'willChange', u < 1 && !calme ? 'transform, opacity' : '')
+    ecrire(piece.current, 'willChange', u < 1 && !calme && !marche ? 'transform, opacity' : '')
     montrerPiece()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [marche, reculer])
   const tic = (now: number) => {
     const a = anim.current
     const v = vif.current
     demandes.current.porte = 0
     // la porte ne s’ouvre qu’une fois la façade arrivée, l’écran entier pour elle
-    const c = v.etat?.couvre && (v.entree >= 1 || v.ouverte) ? ouverture(v.p) : 0
+    // …mais arrivé d’un bond plus loin dans la maison (un lien direct, le plan), on ne l’attend pas : on est déjà entré
+    const bond = v.p >= 1 && a.u < 0.8
+    const c = bond || (v.etat?.couvre && (v.entree >= 1 || v.ouverte)) ? ouverture(v.p) : 0
+    if (bond) a.u = c
     const dt = Math.min(0.05, (now - a.t) / 1000)
     a.t = now
     a.u += (c - a.u) * (1 - Math.exp(-dt / 0.09))
@@ -760,17 +769,16 @@ export function Seuil({ entered, vers, children }: Props) {
     return () => window.removeEventListener('pointermove', bouge)
   }, [vivante])
 
-  /** « Entrer dans l’exposition » : toute l’arrivée d’une traite, à son pas. La descente, la porte, puis le premier mur. */
+  /** « Entrer dans l’exposition » : toute l’arrivée d’une traite, à son pas. La descente, puis la porte. */
   const entrer = () => {
     const { haut, course } = mesures.current
     const y = window.scrollY - haut
-    go('salle-1', {
+    go(vers, {
       trajet: distance =>
         parcours([
           [0, 0],
           [1.9, (course * P.arrivee - y) / distance],
-          [4.4, (course - y) / distance],
-          [5.6, 1],
+          [4.8, 1],
         ]),
     })
   }
@@ -789,7 +797,7 @@ export function Seuil({ entered, vers, children }: Props) {
   )
 
   return (
-    <div className={`passage ${fixe ? 'passage--fixe' : ''}`}>
+    <div className={`passage ${fixe ? 'passage--fixe' : ''}`} style={{ '--marche': `${reperes.longueur}px` } as CSSProperties}>
       <section ref={section} id="seuil" data-room="seuil" className={`seuil ${entered ? 'is-entered' : ''} ${vivante ? 'is-vivante' : ''}`} aria-labelledby="seuil-titre">
         <div ref={salle} className="seuil__salle">
           <span ref={mur} className="seuil__mur" aria-hidden />
@@ -857,6 +865,7 @@ export function Seuil({ entered, vers, children }: Props) {
           dure le seuil, elle paraîtrait être déjà là. */}
       <span id={vers} className="passage__ancre" />
       <span data-room={vers} className="passage__repere" aria-hidden />
+      <ReperesMarche />
       <div className="passage__dedans">
         <div ref={piece} className="passage__piece">
           {children}

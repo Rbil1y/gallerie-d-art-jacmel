@@ -40,5 +40,7 @@ describe('horaires de la maison', () => {
     expect(etatExposition(at(8, 12), '2026-10-12', '2026-11-30')).toBe('à venir')
     expect(etatExposition(at(12, 12), '2026-10-12', '2026-11-30')).toBe('en cours')
     expect(etatExposition(Date.UTC(2026, 11, 1, 17), '2026-10-12', '2026-11-30')).toBe('terminée')
+    expect(etatExposition(at(8, 12), '2026-10-12')).toBe('à venir')
+    expect(etatExposition(Date.UTC(2030, 0, 1, 17), '2026-10-12')).toBe('permanente')
   })
 })

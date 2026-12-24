@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "images": "node scripts/build-images.mjs",
     "textures": "node scripts/build-textures.mjs",
+    "detourage": "node scripts/build-detourage.mjs",
     "maquette": "node scripts/maquette/construire.mjs",
     "maquette:affiches": "node scripts/maquette/affiches.mjs",
     "photos:fetch": "node scripts/fetch-commons.mjs",

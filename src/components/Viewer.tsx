@@ -38,7 +38,7 @@ function WallView({ a, layoutId }: { a: Artwork; layoutId?: string }) {
 
 export function Viewer({ id }: { id: string }) {
   const a = oeuvre(id) ?? ARTWORKS[0]
-  const { close, swap } = useRoute()
+  const { close, swap, quitter } = useRoute()
   const { has, toggle } = useSelection()
   const { scrollTo } = useScrollApi()
   const [mode, setMode] = useState<Mode>('mur')
@@ -98,7 +98,7 @@ export function Viewer({ id }: { id: string }) {
 
   const demander = () => {
     if (!has(a.id)) toggle(a.id)
-    close()
+    quitter()
     setTimeout(() => {
       scrollTo('#comptoir')
       setTimeout(() => document.getElementById('f-message')?.focus({ preventScroll: true }), 900)

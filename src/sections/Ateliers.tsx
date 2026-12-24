@@ -10,7 +10,7 @@ import { motion } from 'motion/react'
 import { pluriel } from '../lib/fr'
 
 export function Ateliers() {
-  const { allerAuRegistre } = useExpo()
+  const { ouvrirLesPrix } = useExpo()
   const openArtwork = useOpenArtwork()
   return (
     <section id="ateliers" data-room="ateliers" className="ateliers" aria-labelledby="ateliers-titre">
@@ -57,7 +57,7 @@ export function Ateliers() {
                     </button>
                   ))}
                 </div>
-                <button type="button" className="arrow-link" onClick={() => allerAuRegistre({ artiste: ar.nom })}>
+                <button type="button" className="arrow-link" onClick={() => ouvrirLesPrix({ artiste: ar.nom })}>
                   Ses œuvres dans la liste des prix <Arrow size={16} />
                 </button>
               </div>

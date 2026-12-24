@@ -96,7 +96,7 @@ export function Fermeture() {
         <div className="fermeture__sticky">
           <div className="fermeture__inside" aria-hidden>
             <Daylight />
-            <p className="fermeture__line">Merci d’être passé.</p>
+            <p className="fermeture__line">Merci de votre visite.</p>
           </div>
           {proche && <Doors ref={doors} volume className="fermeture__doors" sign={{ main, script, small: 'Gallerie d’art · Rue Barranquilla' }} />}
           <p className="sr-only">

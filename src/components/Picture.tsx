@@ -18,9 +18,11 @@ type Props = {
   ratio?: boolean
   /** image du seuil, attendue par l’ouverture des persiennes */
   hero?: boolean
+  /** la charger sans attendre qu’elle approche de l’écran */
+  tot?: boolean
 }
 
-export function Picture({ slug, alt, sizes, className = '', priority, fit = 'cover', position, style, ratio = true, hero }: Props) {
+export function Picture({ slug, alt, sizes, className = '', priority, fit = 'cover', position, style, ratio = true, hero, tot }: Props) {
   const m = image(slug)
   const [loaded, setLoaded] = useState(false)
   return (
@@ -41,7 +43,7 @@ export function Picture({ slug, alt, sizes, className = '', priority, fit = 'cov
         width={m.w}
         height={m.h}
         alt={alt}
-        loading={priority ? 'eager' : 'lazy'}
+        loading={priority || tot ? 'eager' : 'lazy'}
         decoding={priority ? 'sync' : 'async'}
         fetchPriority={priority ? 'high' : 'auto'}
         draggable={false}

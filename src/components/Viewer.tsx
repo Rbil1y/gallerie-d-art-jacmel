@@ -1,12 +1,12 @@
-// La salle d’une œuvre : décrochée du mur, posée sur un mur à sa couleur.
-// Trois regards : au mur, à l’échelle, en lumière rasante.
-import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react'
+// Devant une œuvre : le même mur, la même lumière, mais de tout près. Trois regards : au mur (et l’on s’approche, jusqu’à
+// la matière), à l’échelle, en lumière rasante.
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
 import { Dialog } from './Dialog'
 import { Picture } from './Picture'
 import { TrueScale } from './TrueScale'
 import { DotToggle, Dot } from './RedDot'
-import { Close, ArrowLeft, Arrow, Link as LinkIcon, Check } from './Icons'
+import { Close, ArrowLeft, Arrow, Link as LinkIcon, Check, PictureLamp, Plus, Moins } from './Icons'
 import { ARTWORKS, SALLES, oeuvre, relief, type Artwork } from '../content/artworks'
 import { image } from '../content/images'
 import { useRoute } from '../state/route'
@@ -15,6 +15,7 @@ import { useScrollApi } from '../state/scroll'
 import { viewerOrigin, layoutIdFor } from '../state/viewerOrigin'
 import { dimensions, prix, numero } from '../lib/fr'
 import { SPRING, FLICK, reducedMotion } from '../lib/motion'
+import { useLoupe, type Vue } from '../lib/loupe'
 
 const RakingLight = lazy(() => import('./RakingLight'))
 
@@ -25,13 +26,22 @@ const MODES: { id: Mode; label: string }[] = [
   { id: 'rasante', label: 'Lumière rasante' },
 ]
 
-function WallView({ a, layoutId }: { a: Artwork; layoutId?: string }) {
+function WallView({ a, layoutId, cadre, vue, geste }: { a: Artwork; layoutId?: string; cadre?: RefObject<HTMLDivElement | null>; vue?: Vue; geste?: boolean }) {
   const m = image(a.image)
   return (
     <div className="viewer__wall" style={{ '--ratio': m.ratio } as CSSProperties}>
-      <motion.div className="viewer__frame" layoutId={layoutId} transition={SPRING}>
-        <Picture slug={a.image} alt={`${a.titre}, ${a.artiste}, ${a.annee}`} sizes="(max-width: 900px) 92vw, 62vw" fit="contain" priority />
-      </motion.div>
+      <div
+        ref={cadre}
+        className={`viewer__loupe ${geste ? 'is-geste' : ''}`}
+        style={vue && vue.s > 1 ? { transform: `translate3d(${vue.x.toFixed(1)}px, ${vue.y.toFixed(1)}px, 0) scale(${vue.s.toFixed(4)})` } : undefined}
+      >
+        <PictureLamp className="hung__lamp" />
+        <span className="hung__glow" aria-hidden />
+        <motion.div className="viewer__frame" layoutId={layoutId} transition={SPRING}>
+          {/* de près, la plus grande définition */}
+          <Picture slug={a.image} alt={`${a.titre}, ${a.artiste}, ${a.annee}`} sizes={vue && vue.s > 1 ? '320vw' : '(max-width: 900px) 92vw, 62vw'} fit="contain" priority />
+        </motion.div>
+      </div>
     </div>
   )
 }
@@ -50,9 +60,11 @@ export function Viewer({ id }: { id: string }) {
   const prev = ARTWORKS[(idx - 1 + n) % n]
   const next = ARTWORKS[(idx + 1) % n]
   const salle = SALLES.find(s => s.no === a.salle)!
-  const wall = image(a.image).color
   const stage = useRef<HTMLDivElement>(null)
+  const cadre = useRef<HTMLDivElement>(null)
   const effectiveMode: Mode = mode === 'rasante' && !relief(a) ? 'mur' : mode
+
+  const { vue, geste, pres, cran, reculer } = useLoupe(stage, cadre, { actif: effectiveMode === 'mur', natif: Math.max(...image(a.image).widths), cle: a.id })
 
   const goTo = (target: Artwork, d: number) => {
     setDir(d)
@@ -74,12 +86,12 @@ export function Viewer({ id }: { id: string }) {
   const drag = useRef<{ x: number; y: number; t: number; axis: 'x' | 'y' | null } | null>(null)
   const [dx, setDx] = useState(0)
   const onDown = (e: React.PointerEvent) => {
-    if (effectiveMode === 'rasante' || e.button !== 0) return
+    if (effectiveMode === 'rasante' || pres || e.button !== 0) return
     drag.current = { x: e.clientX, y: e.clientY, t: performance.now(), axis: null }
   }
   const onMove = (e: React.PointerEvent) => {
     const d = drag.current
-    if (!d) return
+    if (!d || pres || geste) return
     const mx = e.clientX - d.x
     const my = e.clientY - d.y
     if (!d.axis && Math.hypot(mx, my) > 10) d.axis = Math.abs(mx) > Math.abs(my) ? 'x' : 'y'
@@ -122,7 +134,6 @@ export function Viewer({ id }: { id: string }) {
     <Dialog label={`${a.titre}, ${a.artiste}`} onClose={close} className="ov ov--viewer">
       <motion.div
         className="viewer"
-        style={{ '--wall-art': wall } as CSSProperties}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
@@ -130,7 +141,8 @@ export function Viewer({ id }: { id: string }) {
       >
         <div
           ref={stage}
-          className={`viewer__stage is-${effectiveMode}`}
+          className={`viewer__stage is-${effectiveMode} ${pres ? 'is-pres' : ''}`}
+          data-obscur={salle.obscure ? '' : undefined}
           onPointerDown={onDown}
           onPointerMove={onMove}
           onPointerUp={onUp}
@@ -139,6 +151,9 @@ export function Viewer({ id }: { id: string }) {
             setDx(0)
           }}
         >
+          <div className="viewer__sol" aria-hidden>
+            <span />
+          </div>
           <div className="viewer__modes" role="group" aria-label="Façon de regarder">
             {MODES.map(m => {
               const disabled = m.id === 'rasante' && !relief(a)
@@ -174,7 +189,7 @@ export function Viewer({ id }: { id: string }) {
               transition={dir ? FLICK : SPRING}
               style={{ translateX: dx * 0.9 }}
             >
-              {effectiveMode === 'mur' && <WallView a={a} layoutId={layoutId} />}
+              {effectiveMode === 'mur' && <WallView a={a} layoutId={layoutId} cadre={cadre} vue={vue} geste={geste} />}
               {effectiveMode === 'echelle' && <TrueScale a={a} />}
               {effectiveMode === 'rasante' && (
                 <Suspense fallback={<WallView a={a} />}>
@@ -195,6 +210,16 @@ export function Viewer({ id }: { id: string }) {
               <Arrow />
             </button>
           </div>
+          {effectiveMode === 'mur' && (
+            <div className="viewer__zoom" role="group" aria-label="S’approcher">
+              <button type="button" className="icon-btn icon-btn--stage press" onClick={() => cran(1.7)} aria-label="S’approcher de l’œuvre">
+                <Plus />
+              </button>
+              <button type="button" className="icon-btn icon-btn--stage press" onClick={() => (vue.s < 1.8 ? reculer() : cran(1 / 1.7))} disabled={!pres} aria-label="Reculer">
+                <Moins />
+              </button>
+            </div>
+          )}
         </div>
 
         <motion.aside
@@ -256,7 +281,7 @@ export function Viewer({ id }: { id: string }) {
               {copied ? <Check /> : <LinkIcon />} {copied ? 'Lien copié' : 'Copier le lien'}
             </button>
           </div>
-          <p className="viewer__hint label">Flèches du clavier : œuvre voisine · Échap : retour au mur</p>
+          <p className="viewer__hint label">Molette ou double-clic : s’approcher · Flèches : œuvre voisine · Échap : fermer</p>
         </motion.aside>
       </motion.div>
     </Dialog>

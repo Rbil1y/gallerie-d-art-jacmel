@@ -210,14 +210,48 @@
   grid-template-columns: minmax(0, 1fr) clamp(330px, 30vw, 470px);
   background: var(--wall);
 }
+/* le même mur que dans la salle : l’œuvre s’en approche, on n’a pas changé de pièce */
 .viewer__stage {
+  --pied: 13%;
   position: relative;
   overflow: hidden;
-  color: var(--stage-ink);
+  color: var(--ink);
   background:
-    radial-gradient(ellipse 70% 60% at 50% 42%, color-mix(in oklab, var(--wall-art) 46%, #2a2522) 0%, color-mix(in oklab, var(--wall-art) 22%, #0d0b0a) 100%);
-  touch-action: pan-y;
+    linear-gradient(0deg, transparent var(--pied), color-mix(in oklab, var(--wall) 74%, #2c2418) var(--pied), color-mix(in oklab, var(--wall) 95%, #6b5d48) calc(var(--pied) + 3px), color-mix(in oklab, var(--wall) 95%, #6b5d48) calc(var(--pied) + 22px), color-mix(in oklab, var(--wall) 86%, #4a3f2e) calc(var(--pied) + 23px), transparent calc(var(--pied) + 24px)),
+    radial-gradient(ellipse 80% 70% at 50% 40%, transparent 40%, rgb(60 48 30 / 0.09)),
+    var(--wall);
+  touch-action: none;
   user-select: none;
+}
+[data-theme='nuit'] .viewer__stage,
+.viewer__stage[data-obscur] {
+  background:
+    linear-gradient(0deg, transparent var(--pied), #000 var(--pied), color-mix(in oklab, var(--wall) 90%, #7c86b8) calc(var(--pied) + 3px), color-mix(in oklab, var(--wall) 90%, #7c86b8) calc(var(--pied) + 22px), transparent calc(var(--pied) + 23px)),
+    var(--wall);
+}
+.viewer__sol {
+  position: absolute;
+  inset: calc(100% - var(--pied)) 0 0;
+  overflow: hidden;
+  perspective: 900px;
+  perspective-origin: 50% -300px;
+}
+.viewer__sol span {
+  position: absolute;
+  inset: 0 -60% auto;
+  height: 700px;
+  transform-origin: 50% 0;
+  transform: rotateX(72deg);
+  background:
+    linear-gradient(180deg, rgb(40 30 18 / 0.4), transparent 160px),
+    linear-gradient(rgb(244 240 231 / 0.42) 0 0),
+    url('../assets/textures/carreaux.webp') 50% 0 / 128px;
+}
+[data-theme='nuit'] .viewer__sol span,
+[data-obscur] .viewer__sol span {
+  background:
+    linear-gradient(rgb(10 13 32 / 0.88) 0 0),
+    url('../assets/textures/carreaux.webp') 50% 0 / 128px;
 }
 .viewer__modes {
   position: absolute;
@@ -228,7 +262,8 @@
   gap: 2px;
   padding: 3px;
   border-radius: 3px;
-  background: rgb(0 0 0 / 0.3);
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--hair-2);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
 }
@@ -236,7 +271,7 @@
   min-height: 36px;
   padding: 0 12px;
   border-radius: 2px;
-  color: rgb(255 255 255 / 0.8);
+  color: var(--ink-2);
   font-size: var(--fs-small);
   font-weight: 600;
   transition:
@@ -245,8 +280,8 @@
     transform 100ms ease-out;
 }
 .viewer__mode[aria-pressed='true'] {
-  background: var(--stage-ink);
-  color: #141210;
+  background: var(--ink);
+  color: var(--wall);
 }
 .viewer__mode:disabled {
   opacity: 0.38;
@@ -257,7 +292,8 @@
   inset: 0;
   display: grid;
   place-items: center;
-  padding: 76px clamp(20px, 4vw, 64px) 88px;
+  padding: 92px clamp(20px, 6vw, 110px) calc(13% + 34px);
+  /* par-dessus la page : l’œuvre agrandie déborde son cadre, pas la scène */
 }
 .viewer__wall {
   display: grid;
@@ -266,12 +302,47 @@
   height: 100%;
   container-type: size;
 }
-.viewer__frame {
-  display: block;
+.viewer__loupe {
+  position: relative;
   width: min(100cqw, calc(100cqh * var(--ratio)));
+  cursor: zoom-in;
+  transition: transform 0.45s var(--settle);
+}
+.viewer__loupe.is-geste {
+  transition: none;
+}
+.is-pres .viewer__loupe {
+  cursor: grab;
+}
+.is-pres .viewer__loupe.is-geste {
+  cursor: grabbing;
+}
+/* de près, la lampe et son halo sortent du regard */
+.viewer__loupe :is(.hung__lamp, .hung__glow) {
+  transition: opacity 0.3s;
+}
+.is-pres .viewer__loupe :is(.hung__lamp, .hung__glow) {
+  opacity: 0;
+}
+.viewer__frame {
+  position: relative;
+  z-index: 1;
+  display: block;
   box-shadow:
-    0 34px 70px rgb(0 0 0 / 0.5),
-    0 2px 4px rgb(0 0 0 / 0.35);
+    calc(var(--shadow-x) * 1.3) calc(var(--shadow-y) * 1.3) calc(var(--shadow-blur) * 1.4) rgb(12 9 6 / var(--shadow-alpha)),
+    0 2px 4px rgb(12 9 6 / 0.2);
+}
+.viewer__zoom {
+  position: absolute;
+  z-index: 3;
+  right: 16px;
+  bottom: 20px;
+  display: flex;
+  gap: 8px;
+}
+.viewer__zoom button:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 .viewer__nav {
   position: absolute;
@@ -286,7 +357,6 @@
 .viewer__count {
   min-width: 52px;
   text-align: center;
-  color: rgb(255 255 255 / 0.82);
 }
 .viewer__panel {
   position: relative;
@@ -387,8 +457,16 @@
     grid-template-columns: 1fr;
     grid-template-rows: 56svh 1fr;
   }
+  .viewer__nav {
+    left: 16px;
+    transform: none;
+  }
+  .scale__legend {
+    bottom: auto;
+    top: 62px;
+  }
   .viewer__scene {
-    padding: 64px 16px 76px;
+    padding: 82px 20px calc(13% + 44px);
   }
   .viewer__hint {
     display: none;
@@ -399,16 +477,19 @@
 }
 
 /* à l’échelle */
+/* les pieds au pied du mur : la scène descend jusqu’à la ligne du sol, un peu devant elle */
+.is-echelle .viewer__scene {
+  padding-top: 0;
+  padding-bottom: 0;
+}
 .scale {
-  display: grid;
-  grid-template-rows: 1fr auto;
-  gap: 12px;
+  position: relative;
   width: 100%;
   height: 100%;
 }
 .scale__room {
-  position: relative;
-  min-height: 0;
+  position: absolute;
+  inset: 64px 0 11.5%;
 }
 .scale__art {
   position: absolute;
@@ -418,13 +499,13 @@
 .scale__art .pic {
   width: 100%;
   height: 100%;
-  box-shadow: 0 16px 34px rgb(0 0 0 / 0.45);
+  box-shadow: var(--shadow-x) var(--shadow-y) var(--shadow-blur) rgb(12 9 6 / var(--shadow-alpha));
 }
 .scale__art::before,
 .scale__art::after {
   content: '';
   position: absolute;
-  border: 0 solid rgb(255 255 255 / 0.5);
+  border: 0 solid var(--ink-3);
 }
 .scale__art::before {
   top: 0;
@@ -442,7 +523,7 @@
 }
 .scale__cote {
   position: absolute;
-  color: rgb(255 255 255 / 0.78);
+  color: var(--ink-2);
   white-space: nowrap;
 }
 .scale__cote--h {
@@ -459,21 +540,25 @@
 .scale__person {
   position: absolute;
   bottom: 0;
-  left: 78%;
+  left: 76%;
   width: auto;
-  fill: rgb(255 255 255 / 0.2);
+  overflow: visible;
+  fill: color-mix(in oklab, var(--wall) 34%, #2a2622);
 }
-.scale__floor {
-  position: absolute;
-  left: -20%;
-  right: -20%;
-  bottom: 0;
-  height: 1px;
-  background: rgb(255 255 255 / 0.32);
+.scale__ombre {
+  fill: rgb(20 14 6 / 0.2);
 }
 .scale__legend {
+  position: absolute;
+  left: 16px;
+  bottom: 34px;
   text-align: center;
-  color: rgb(255 255 255 / 0.62);
+  color: var(--ink-2);
+}
+
+[data-theme='nuit'] .scale__person,
+[data-obscur] .scale__person {
+  fill: #39406e;
 }
 
 /* lumière rasante */
@@ -489,7 +574,7 @@
 .raking__frame {
   width: min(100cqw, calc((100cqh - 44px) * var(--ratio)));
   aspect-ratio: var(--ratio);
-  box-shadow: 0 34px 70px rgb(0 0 0 / 0.55);
+  box-shadow: var(--shadow-x) var(--shadow-y) var(--shadow-blur) rgb(12 9 6 / 0.4);
 }
 .raking__canvas {
   display: block;
@@ -505,7 +590,7 @@
   filter: contrast(1.15) brightness(0.8);
 }
 .raking__hint {
-  color: rgb(255 255 255 / 0.72);
+  color: var(--ink-2);
   transition: opacity 0.6s;
 }
 .raking__hint.is-faded {

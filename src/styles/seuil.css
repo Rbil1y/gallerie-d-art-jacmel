@@ -115,7 +115,8 @@
 [data-theme='nuit'] .seuil__mur {
   --seuil-coin: rgb(3 5 18 / 0.62);
   --seuil-voile: rgb(14 20 48 / 0.95);
-  --seuil-lumiere: rgb(255 214 156 / 0.2);
+  /* un indigo plus clair, et non une lampe jaune : mêlé au bleu, le jaune ne donnait que du gris */
+  --seuil-lumiere: rgb(70 82 168 / 0.4);
 }
 
 /* ---------- le titre, posé sur le mur ---------- */

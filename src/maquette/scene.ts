@@ -316,6 +316,39 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
   const matBeton = film(new THREE.MeshLambertMaterial({ map: beton, vertexColors: true }))
   const matFer = film(new THREE.MeshLambertMaterial({ alphaMap: fer, alphaTest: 0.5, vertexColors: true, side: THREE.DoubleSide }))
   const matSol = film(new THREE.MeshStandardMaterial({ map: solC, normalMap: solN, normalScale: new THREE.Vector2(1, 1), roughnessMap: solR, roughness: 1, emissive: 0xffffff, emissiveMap: solE, emissiveIntensity: 0 }))
+  // La nuit, la mer : la carte de rugosité la distingue de la terre (elle seule est lisse). Son bleu de midi, peint dans la
+  // texture, devient indigo ; et la lune y pose un chemin de lumière, brisé par les vagues.
+  const uNuit = { value: 0 }
+  /** d’où vient la lune, pour que son reflet tombe dans la baie, vu de la maquette au repos */
+  const uLune = { value: new THREE.Vector3(0, 1, 0) }
+  {
+    const filmer = matSol.onBeforeCompile
+    matSol.onBeforeCompile = (sh, r) => {
+      filmer.call(matSol, sh, r)
+      sh.uniforms.uNuit = uNuit
+      sh.uniforms.uLune = uLune
+      sh.fragmentShader = sh.fragmentShader
+        .replace('void main() {', 'uniform float uNuit;\nuniform vec3 uLune;\nvoid main() {')
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+          // le bord turquoise des hauts-fonds est rugueux comme la plage : lui se reconnaît à sa couleur
+          float eau = uNuit * max(1.0 - smoothstep(0.1, 0.34, roughnessFactor), smoothstep(0.06, 0.2, diffuseColor.b - diffuseColor.r));
+          float clarte = dot(diffuseColor.rgb, vec3(0.2, 0.5, 0.3));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.085, 0.27) * (0.35 + 1.5 * clarte) + vec3(0.2, 0.24, 0.36) * smoothstep(0.45, 0.9, clarte), eau);`,
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+          {
+            vec3 lune = normalize((viewMatrix * vec4(uLune, 0.0)).xyz);
+            float reflet = max(dot(reflect(-normalize(vViewPosition), normal), lune), 0.0);
+            totalEmissiveRadiance += eau * vec3(0.62, 0.72, 1.0) * (0.012 * pow(reflet, 26.0) + 0.3 * pow(reflet, 900.0));
+          }`,
+        )
+    }
+    matSol.customProgramCacheKey = () => 'film-sol'
+  }
   const matCotes = film(new THREE.MeshLambertMaterial({ map: cotes }))
   const matSocle = film(new THREE.MeshLambertMaterial({ color: '#2a201a' }))
 
@@ -1322,6 +1355,14 @@ export async function creerMaquette(canvas: HTMLCanvasElement, options: OptionsM
     ciel.groundColor.set(nuit ? '#2a2f44' : '#b8a488')
     matFacade.emissiveIntensity = nuit ? 1.9 : 0
     matSol.emissiveIntensity = nuit ? 1.5 : 0
+    uNuit.value = nuit ? 1 : 0
+    matCotes.color.set(nuit ? '#5a628c' : '#ffffff')
+    {
+      const d = (B * 0.86) / (0.6 * Math.tan((FOV0 * Math.PI) / 360))
+      const oeil = new THREE.Vector3(Math.sin(repos.az) * Math.cos(repos.el), Math.sin(repos.el), Math.cos(repos.az) * Math.cos(repos.el)).multiplyScalar(d)
+      uLune.value.set(B * 0.17, 0, B * 0.31).sub(oeil).normalize()
+      uLune.value.y *= -1
+    }
     renderer.shadowMap.needsUpdate = true
     aRendre = true
   }

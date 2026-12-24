@@ -43,6 +43,16 @@ export const Close = ({ size = 18, className }: P) => (
     <path d="m6 6 12 12M18 6 6 18" />
   </svg>
 )
+export const Plus = ({ size = 18, className }: P) => (
+  <svg {...base(size)} className={className}>
+    <path d="M12 5.5v13M5.5 12h13" />
+  </svg>
+)
+export const Moins = ({ size = 18, className }: P) => (
+  <svg {...base(size)} className={className}>
+    <path d="M5.5 12h13" />
+  </svg>
+)
 export const Copy = ({ size = 16, className }: P) => (
   <svg {...base(size)} className={className}>
     <rect x="8.5" y="8.5" width="11" height="11" rx="1.5" />

@@ -250,14 +250,9 @@ html::-webkit-scrollbar {
   box-shadow: inset 0 0 0 1px var(--ink);
 }
 .icon-btn--stage {
-  color: var(--stage-ink);
-  background: rgb(0 0 0 / 0.26);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.26);
+  background: var(--glass);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
-}
-.icon-btn--stage:hover {
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.7);
 }
 
 .seg {

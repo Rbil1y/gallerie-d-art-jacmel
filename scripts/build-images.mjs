@@ -12,7 +12,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const SRC = join(ROOT, 'assets', 'photos')
 const OUT = join(ROOT, 'public', 'img', 'gen')
 const MANIFEST = join(ROOT, 'src', 'content', 'images.gen.json')
-const WIDTHS = [640, 1280, 2048]
+// 3200 : pour s’approcher de la matière, quand la photographie le permet
+const WIDTHS = [640, 1280, 2048, 3200]
 const EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.tif', '.tiff'])
 
 await mkdir(OUT, { recursive: true })
@@ -29,7 +30,8 @@ for (const file of files) {
   const hash = createHash('sha1').update(buf).digest('hex').slice(0, 12)
   const prev = previous[slug]
   const outputs = (prev?.widths ?? []).flatMap(w => [`${slug}-${w}.avif`, `${slug}-${w}.webp`])
-  if (prev && prev.hash === hash && outputs.every(o => existsSync(join(OUT, o)))) {
+  const complet = prev && Math.max(...prev.widths) === Math.min(prev.w, WIDTHS[WIDTHS.length - 1])
+  if (complet && prev.hash === hash && outputs.every(o => existsSync(join(OUT, o)))) {
     manifest[slug] = prev
     continue
   }
